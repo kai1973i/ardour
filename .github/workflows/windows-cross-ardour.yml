@@ -1,0 +1,171 @@
+name: Windows cross build (Ardour)
+
+# The real thing: build Ardour itself for Windows x86_64 on a Linux runner,
+# without MSYS2.  The demo workflow (windows-cross-demo.yml) proved the path -
+# toolchain, isolated stack prefix, meson/cmake/autotools recipes, the Wine
+# check - this one runs it end to end: the pinned dependency stack, then
+# ./waf configure --dist-target=mingw, then ./waf.
+#
+# It is independent of .github/workflows/windows-build.yml (MSYS2/Windows);
+# that workflow stays untouched (AGENTS.md B7).
+#
+# Cost control: a full run is roughly two hours, so this workflow only reacts
+# to changes of the cross-build tooling (tools/x-win/**), the waf build files
+# and itself.  Anything else needs workflow_dispatch.  The stack is cached; a
+# rerun after a fix in the build steps restores it instead of rebuilding.
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'tools/x-win/**'
+      - 'wscript'
+      - 'waf'
+      - 'waflib/**'
+      - '.github/workflows/windows-cross-ardour.yml'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'tools/x-win/**'
+      - 'wscript'
+      - 'waf'
+      - 'waflib/**'
+      - '.github/workflows/windows-cross-ardour.yml'
+  # Manual runs; see windows-cross-demo.yml for the dispatch caveat on a
+  # feature branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WIN_STACK_PREFIX: ${{ github.workspace }}/win-stack
+  WIN_STACK_HOST: ${{ github.workspace }}/win-stack-host
+  CROSS_SRC: ${{ github.workspace }}/win-src
+  CROSS_BUILD: ${{ github.workspace }}/win-build
+  CROSS_LOG: ${{ github.workspace }}/win-log
+  # drmingw is what Ardour's configure insists on for --dist-target=mingw
+  # (HAVE_DRMINGW).  libusb, libwebsockets and aubio stay out for now: their
+  # pkg-config checks are optional in wscript, so those features are off and
+  # recorded as such.
+  STACK_EXTRA: drmingw
+
+jobs:
+  scripts:
+    name: script checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: bash syntax and python syntax
+        run: |
+          bash -n tools/x-win/*.sh
+          python3 -m py_compile tools/x-win/check-options.py
+
+      - name: shellcheck (advisory)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends shellcheck
+          shellcheck -x tools/x-win/*.sh
+
+  ardour:
+    name: cross build Ardour
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: host toolchain and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config cmake ninja-build meson \
+            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
+            autoconf automake libtool libtool-bin autoconf-archive intltool \
+            bison flex gperf m4 gettext nasm yasm texinfo patch \
+            python3 python3-packaging perl git curl xz-utils bzip2
+
+      # Waf derives the version from `git describe HEAD`; a checkout without
+      # tags cannot be configured (AGENTS.md B9, wscript set_version).
+      - name: tags for waf's version detection
+        run: git fetch --tags --force https://github.com/Ardour/ardour.git
+
+      - name: restore the dependency stack
+        id: stack-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.CROSS_SRC }}
+            ${{ env.WIN_STACK_PREFIX }}
+            ${{ env.WIN_STACK_HOST }}
+          key: ardour-stack-v1-${{ runner.os }}-${{ hashFiles('tools/x-win/stack-build.sh', 'tools/x-win/cross-env.sh') }}
+
+      - name: build the dependency stack
+        run: |
+          . tools/x-win/cross-env.sh
+          tools/x-win/stack-build.sh --all --confirm-all
+          tools/x-win/stack-build.sh --build $STACK_EXTRA
+
+      - name: save the dependency stack
+        if: steps.stack-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.CROSS_SRC }}
+            ${{ env.WIN_STACK_PREFIX }}
+            ${{ env.WIN_STACK_HOST }}
+          key: ${{ steps.stack-cache.outputs.cache-primary-key }}
+
+      - name: what the stack provides
+        run: |
+          . tools/x-win/cross-env.sh
+          for pc in glib-2.0 gio-windows-2.0 glibmm-2.4 giomm-2.4 cairo pangocairo \
+                    sigc++-2.0 sndfile libcurl libarchive liblo taglib vamp-sdk \
+                    vamp-hostsdk rubberband fftw3f lv2; do
+            if pkg-config --exists "$pc"; then
+              printf 'ok      %-14s %s\n' "$pc" "$(pkg-config --modversion "$pc")"
+            else
+              printf 'MISSING %-14s\n' "$pc"
+            fi
+          done
+          ls "$WIN_STACK_PREFIX/lib/pkgconfig" | sort
+
+      - name: configure Ardour for mingw
+        run: |
+          . tools/x-win/cross-env.sh
+          ./waf configure $ARDOUR_CONFIGURE_FLAGS
+
+      - name: build Ardour
+        run: |
+          . tools/x-win/cross-env.sh
+          ./waf -j"$CROSS_JOBS"
+
+      - name: PE32+ and import evidence
+        run: |
+          exe=$(ls build/gtk2_ardour/ardour*.exe | head -1)
+          echo "executable: $exe"
+          file "$exe"
+          x86_64-w64-mingw32-objdump -p "$exe" |
+            sed -n 's/^[[:space:]]*DLL Name: /import: /p' | tee imports.txt
+          ls -1 build/gtk2_ardour/*.dll 2>/dev/null | head -50 || true
+
+      - name: install layout
+        run: |
+          rm -rf /tmp/ardour-install
+          ./waf install --destdir=/tmp/ardour-install
+          find /tmp/ardour-install -maxdepth 3 -type d | sort
+
+      - name: upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ardour-cross-build
+          if-no-files-found: warn
+          path: |
+            config.log
+            imports.txt
+            build/gtk2_ardour/ardour*.exe
+            ${{ env.CROSS_LOG }}
