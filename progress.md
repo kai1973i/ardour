@@ -13,7 +13,7 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 | — | Host-Umgebung (`tools/x-win/cross-env.sh`) | **fertig**, Syntax geprüft, Laufzeit ungetestet |
 | — | Stack-Builder (`tools/x-win/stack-build.sh`) | **fertig** (Tabelle + Modi geprüft, kein Vollbau) |
 | — | Lauffähige Anwendung gegen den Stack (`demo.exe`) | **fertig** — läuft unter Wine 10, Selbsttest und interaktiv |
-| — | CI auf GitHub Actions | **fertig** — grüner Lauf 47215659683 (`script checks` + `cross build and Wine run`) |
+| — | CI auf GitHub Actions | **fertig** — grüner Lauf 47217239002 (`script checks` + `cross build and Wine run`, per `workflow_dispatch`) |
 | M0 | Toolchain-Nachweis (posix, TLS, PE32+ Hello-World) | **fertig** (ohne root, per `apt-get download`) |
 | M1 | `./waf configure --dist-target=mingw` bis zur ersten Dep-Lücke | **nicht begonnen** |
 | M2 | Basis-Stack inkl. glib/gio | **fertig** |
@@ -23,29 +23,32 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
-### 2026-12-03 — CI läuft grün auf GitHub (Lauf 47215659683)
+### 2026-12-03 — CI läuft grün auf GitHub (Lauf 47217239002, workflow_dispatch)
 
-**Belegt:** [Lauf 47215659683](https://github.com/kai1973i/ardour/actions/runs/47215659683)
+**Belegt:** [Lauf 47217239002](https://github.com/kai1973i/ardour/actions/runs/47217239002)
 auf `kai1973i/ardour`, Branch `freebuff/d9551aecddfb703f9be0886a`, Commit
-`d010b07c92` (letzter Commit, der Workflow oder Skripte ändert), Event `push`.
-Beide Jobs grün: `script checks` 22:16:52–22:17:19 UTC (27 s), `cross build and
-Wine run` 22:16:52–22:23:35 UTC (6:43 min); darin Stack-Bau 22:17:48–22:21:46
-(3:58 min), Gate 22:21:52–22:23:33 (1:41 min), Screenshot 0 s, Upload 2 s.
+`9be2041326`, Event `workflow_dispatch` — der Lauf gehört zum Branch-Kopf, und
+zwar über den manuellen Trigger, nicht über den Push-Filter. Beide Jobs grün:
+`script checks` 22:25:51–22:26:25 UTC (34 s), `cross build and Wine run`
+22:25:50–22:33:48 UTC (7:58 min); darin Stack-Bau 22:26:16–22:31:57 (5:41 min),
+Gate 22:32:04–22:33:46 (1:42 min), Screenshot 0 s, Upload 1 s.
 
-**Artefakt `windows-cross-demo`** (5.841.889 Bytes) heruntergeladen und geprüft:
-`win-build/demo/demo-stack.log` mit `mode: self-test`, glib 2.80.4, cairo
-1.18.0, 12 DLLs neben der Exe, `timer ticks: 150`, `paints: 150 (cairo errors:
-0)`, `frames drawn: 150`; `wine-demo.png` (1280×800, 47.687 Bytes) zeigt das
-Fenster mit der Sinuskurve; dazu `wine-demo.xwd`, `demo.exe` + 11 DLLs und neun
-Bauprotokolle unter `win-log/`.
+**Artefakt `windows-cross-demo`** (5.841.842 Bytes, 25 Dateien) heruntergeladen
+und geprüft: `win-build/demo/demo-stack.log` mit `mode: self-test`, glib 2.80.4,
+cairo 1.18.0, 12 DLLs neben der Exe, `timer ticks: 150`, `paints: 150 (cairo
+errors: 0)`, `frames drawn: 150`; `wine-demo.png` (1280×800, 47.606 Bytes,
+PNG-Signatur geprüft) zeigt das Fenster mit der Sinuskurve; dazu `wine-demo.xwd`,
+`demo.exe` + 11 DLLs und neun Bauprotokolle unter `win-log/`.
 
 **Drei Fehler bis dahin, jeder am Log belegt:**
 
-1. `workflow_dispatch` meldet „Workflow 'windows-cross-demo.yml' not found“:
-   GitHub registriert Workflows nur vom Default-Branch (`master`), der hier
-   nicht beschrieben wird. Auslöser ist deshalb `push` auf alle Branches, der
-   Pfadfilter bleibt. Der Trigger `workflow_dispatch` bleibt trotzdem im
-   Workflow deklariert und wird mit dem Merge auf `master` sofort nutzbar.
+1. `workflow_dispatch` meldete „Workflow 'windows-cross-demo.yml' not found“,
+   solange der Workflow nur als Datei auf dem Branch lag; GitHub registriert
+   Workflows vom Default-Branch (`master`). Auslöser ist deshalb `push` auf alle
+   Branches, der Pfadfilter bleibt. **Nachtrag:** nach den Push-Läufen nimmt
+   GitHub den Workflow auch am Feature-Branch an — der Dispatch gegen
+   `ref=freebuff/d9551aecddfb703f9be0886a` startet Lauf 47217239002. Der Trigger
+   bleibt deklariert und ist spätestens mit dem Merge garantiert verfügbar.
 2. glib brach mit `Dependency 'intl' is required but not found` ab — Meson
    ignoriert `CPPFLAGS`/`LDFLAGS` im Cross-Build; `stack-build.sh` schreibt
    jetzt `c_args`/`cpp_args` und `c_link_args`/`cpp_link_args` ins Cross-File.

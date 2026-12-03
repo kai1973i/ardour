@@ -233,11 +233,12 @@ Scope: the workflow builds only the subset the demo needs and does not run
 
 Triggers are a push to any branch that touches `tools/x-win/**` or the workflow
 file itself, a pull request against `master`, and `workflow_dispatch` for manual
-runs. Dispatch cannot fire while the workflow exists only on a feature branch:
-GitHub registers workflows from the default branch alone, and an attempt answers
-`Workflow 'windows-cross-demo.yml' not found`. It is declared anyway, so the
-manual trigger is there the moment the workflow reaches `master`; until then a
-push is the way to get a run. The push trigger exists for that reason.
+runs. The very first dispatch attempt answered `Workflow
+'windows-cross-demo.yml' not found`, because GitHub registers workflows from the
+default branch; after the push runs had registered it, the same call with
+`ref=freebuff/…` starts a run, and run 47217239002 came from exactly that. The
+push trigger stays anyway: it is what produces the first run on a branch, and
+the documented guarantee for dispatch comes with the merge into `master`.
 
 A fresh Wine prefix cannot be used directly. In an empty prefix Wine 10 hangs
 in `rundll32 setupapi,InstallHinfSection ... wine.inf` for minutes and never
@@ -249,14 +250,15 @@ The workflow is proven by a real run, not only by a local one:
 
 | | |
 |---|---|
-| Run | [47215659683](https://github.com/kai1973i/ardour/actions/runs/47215659683) on `kai1973i/ardour`, commit `d010b07c92`, event `push` |
-| `script checks` | success, 22:16:52–22:17:19 UTC (27 s) |
-| `cross build and Wine run` | success, 22:16:52–22:23:35 UTC (6:43 min); stack build 3:58 min, gate 1:41 min |
-| Artifact `windows-cross-demo` | 5.8 MB: `demo-stack.log` (`timer ticks: 150`, `paints: 150 (cairo errors: 0)`, `frames drawn: 150`, glib 2.80.4, cairo 1.18.0), `wine-demo.png` (1280×800, 47,687 bytes), `wine-demo.xwd`, `demo.exe` + 11 DLLs, nine build logs |
+| Run | [47217239002](https://github.com/kai1973i/ardour/actions/runs/47217239002) on `kai1973i/ardour`, commit `9be2041326`, event `workflow_dispatch` |
+| `script checks` | success, 22:25:51–22:26:25 UTC (34 s) |
+| `cross build and Wine run` | success, 22:25:50–22:33:48 UTC (7:58 min); stack build 5:41 min, gate 1:42 min |
+| Artifact `windows-cross-demo` | 5.8 MB, 25 files: `demo-stack.log` (`timer ticks: 150`, `paints: 150 (cairo errors: 0)`, `frames drawn: 150`, glib 2.80.4, cairo 1.18.0), `wine-demo.png` (1280×800, 47,606 bytes, valid PNG), `wine-demo.xwd`, `demo.exe` + 11 DLLs, nine build logs |
 
-The commit `d010b07c92` is the last one that changes the workflow or the
-scripts; the commits after it are documentation only, so the branch head and
-the run share the same CI-relevant tree.
+That run was started on the branch head through the manual trigger, so both
+triggers are proven. Commits that only touch this documentation come after it;
+they leave `.github/` and `tools/` untouched, so the branch head runs the code
+this run tested.
 
 ## Repository layout (relevant parts)
 
