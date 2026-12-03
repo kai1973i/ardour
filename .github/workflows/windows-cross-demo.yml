@@ -11,8 +11,11 @@ name: Windows cross demo
 
 on:
   push:
+    # Any branch: GitHub only registers workflow_dispatch on the default
+    # branch, so a push is how a feature branch gets a run before the
+    # workflow is merged. The path filter keeps unrelated pushes quiet.
     branches:
-      - master
+      - '**'
     paths:
       - 'tools/x-win/**'
       - '.github/workflows/windows-cross-demo.yml'
