@@ -485,8 +485,6 @@ check_options() {
 
 	command -v python3 >/dev/null 2>&1 \
 		|| cross_die "--check-options needs python3"
-	[ -f "$script_dir/check-options.py" ] \
-		|| cross_die "check-options.py is missing next to stack-build.sh"
 
 	check_args=("$CROSS_SRC")
 	[ "$STRICT" = 1 ] && check_args+=(--strict)

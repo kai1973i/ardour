@@ -167,9 +167,13 @@ allein laufen kann:
 jedes `-D`/`--`-Argument: bei Meson Name, Typ und Combo-Werte, bei waf die
 `add_option`/`add_option_enable_disable`-Schalter, bei CMake alle
 `option()`/`set(... CACHE BOOL)` in sämtlichen `CMakeLists.txt` und `*.cmake`,
-bei Autotools alle `AC_ARG_ENABLE`/`AC_ARG_WITH` der `configure.ac`-Dateien
-plus die Hilfe-Strings der erzeugten `configure` (gettext verteilt seine
-Optionen auf 38 Dateien).
+bei Autotools die `--enable/--disable/--with/--without`-Hilfetexte der
+erzeugten `configure`.
+
+Bewusst schmal gehalten: `configure.ac` wird **nicht** geparst, weil dessen
+`AC_ARG`-Makros unvollständig sind (gettext verteilt seine Optionen auf 38
+Dateien, fftw deklariert `shared`/`static` erst in `configure`), die
+Hilfetexte dagegen vollständig. Release-Tarballs bringen `configure` immer mit.
 
 - Meson und waf brechen bei unbekannten Optionen ab → **Fehler**, Exit 1.
 - CMake und Autotools warnen nur → **Hint**, Exit bleibt 0.
