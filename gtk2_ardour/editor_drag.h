@@ -81,6 +81,7 @@ class MidiRegionView;
 class MidiView;
 class MeterMarker;
 class ArdourMarker;
+class SlipDraggable;
 class TempoMarker;
 class TempoCurve;
 class ControlPoint;
@@ -100,7 +101,6 @@ public:
 	bool motion_handler (GdkEvent *, bool);
 	bool mid_drag_key_event (GdkEventKey*);
 	void abort ();
-	void add (Drag *);
 	void set (Drag *, GdkEvent *, Gdk::Cursor* c = MouseCursors::invalid_cursor());
 	void start_grab (GdkEvent *, Gdk::Cursor* c = MouseCursors::invalid_cursor());
 	bool end_grab (GdkEvent *);
@@ -140,6 +140,9 @@ public:
 	/** return drag-motion displays video-frame of drag-location */
 	bool preview_video () const;
 
+	bool dragging_lollipop () const;
+	std::list<Drag*> const & drags() const { return _drags; }
+
 private:
 	EditingContext* _editing_context;
 	std::list<Drag*> _drags;
@@ -147,7 +150,6 @@ private:
 	double _current_pointer_x; ///< canvas-coordinate space x of the current pointer
 	double _current_pointer_y; ///< canvas-coordinate space y of the current pointer
 	Temporal::timepos_t _current_pointer_time; ///< time that the pointer is now at
-	bool _old_follow_playhead; ///< state of Editor::follow_playhead() before the drags started
 };
 
 /** Abstract base class for dragging of things within the editor */
@@ -161,9 +163,8 @@ public:
 		_drags = m;
 	}
 
-	void set_bounding_item (ArdourCanvas::Item const * i) {
-		_bounding_item = i;
-	}
+	ArdourCanvas::Item const * bounding_item() const { return _bounding_item; }
+	void set_bounding_item (ArdourCanvas::Item const * i);
 
 	/** @return the canvas item being dragged */
 	ArdourCanvas::Item* item () const {
@@ -434,17 +435,21 @@ private:
 };
 
 /** Drag the Contents rather than the bounds of a region (i.e. Slip) */
-class RegionSlipContentsDrag : public RegionDrag
+class RegionSlipContentsDrag : public Drag
 {
-public:
-
-	RegionSlipContentsDrag (Editor&, ArdourCanvas::Item *, RegionView *, std::list<RegionView*> const &, Temporal::TimeDomain td);
+  public:
+	RegionSlipContentsDrag (EditingContext&, ArdourCanvas::Item *, SlipDraggable*, std::list<SlipDraggable*> const &, Temporal::TimeDomain td);
 	virtual ~RegionSlipContentsDrag () {}
 
 	virtual void start_grab (GdkEvent *, Gdk::Cursor *);
 	virtual void motion (GdkEvent *, bool);
 	virtual void finished (GdkEvent *, bool);
 	virtual void aborted (bool);
+
+  protected:
+	SlipDraggable* _primary;
+	std::list<SlipDraggable*> draggables;
+
 };
 
 /** Brush on a region to repeat it */
@@ -1244,10 +1249,11 @@ private:
 	double _fixed_grab_y;
 	double _cumulative_y_drag;
 	bool     _pushing;
-        uint32_t _final_index;
 	static double _zero_gain_fraction;
 
 	Temporal::timecnt_t total_dt (GdkEvent*) const;
+
+	std::vector<AutomationLine*> _dragged_lines;
 };
 
 /** Gain or automation line drag */
@@ -1334,7 +1340,7 @@ public:
 class MidiRubberbandSelectDrag : public RubberbandSelectDrag
 {
   public:
-	MidiRubberbandSelectDrag (EditingContext&, MidiView *);
+	MidiRubberbandSelectDrag (EditingContext&, MidiView *, std::function<bool(GdkEvent*,Temporal::timepos_t const &)> click_functor);
 
 	void select_things (int, Temporal::timepos_t const &, Temporal::timepos_t const &, double, double, bool);
 	void deselect_things ();
@@ -1355,6 +1361,18 @@ public:
 
 private:
 	MidiView* _midi_view;
+};
+
+/** A RubberbandSelectDrag for selecting MIDI notes by velocity */
+class MidiLollipopsSelectDrag : public RubberbandSelectDrag
+{
+public:
+	MidiLollipopsSelectDrag (EditingContext&, ArdourCanvas::Item *, std::function<bool(GdkEvent*,Temporal::timepos_t const &)> click_functor);
+
+	void select_things (int, Temporal::timepos_t const &, Temporal::timepos_t const &, double, double, bool);
+
+private:
+	VelocityDisplay* _display;
 };
 
 /** Region drag in time-FX mode */

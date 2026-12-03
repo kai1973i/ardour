@@ -160,7 +160,7 @@ WinMMEMidiOutputDevice::set_device_name (UINT index)
 		m_name = "Unknown Midi Output Device";
 		return false;
 	} else {
-		m_name = capabilities.szPname;
+		m_name = Glib::locale_to_utf8 (capabilities.szPname);
 	}
 	return true;
 }
@@ -430,10 +430,10 @@ WinMMEMidiOutputDevice::midi_output_thread ()
 		switch (h.size) {
 		case 3:
 			message |= (((DWORD)data[2]) << 16);
-			/* fallthrough */
+			[[fallthrough]];
 		case 2:
 			message |= (((DWORD)data[1]) << 8);
-			/* fallthrough */
+			[[fallthrough]];
 		case 1:
 			message |= (DWORD)data[0];
 			result = midiOutShortMsg (m_handle, message);

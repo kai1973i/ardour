@@ -36,6 +36,10 @@
 
 #include <glibmm/miscutils.h>
 
+#if defined COMPILER_MSVC && defined WAF_BUILD
+#define NOMINMAX
+#endif
+
 #include "midi++/types.h"
 #include "midi++/port.h"
 #include "midi++/ipmidi_port.h"
@@ -113,8 +117,12 @@ const int MACKIE_NAMESPACE::MackieControlProtocol::MAIN_MODIFIER_MASK = (MackieC
 
 MACKIE_NAMESPACE::MackieControlProtocol* MACKIE_NAMESPACE::MackieControlProtocol::_instance = 0;
 
-MackieControlProtocol::MackieControlProtocol (Session& session, const char* pname)
-	: ControlProtocol (session, pname)
+MackieControlProtocol::MackieControlProtocol (Session& session, std::string const & config)
+#ifdef UF8
+	: ControlProtocol (session, _("SSL 360: UF8 UF1"))
+#else
+	: ControlProtocol (session, _("Mackie"))
+#endif
 	, AbstractUI<MackieControlUIRequest> (name())
 	, _current_initial_bank (0)
 	, _timecode_last (10, '\0')
@@ -141,6 +149,8 @@ MackieControlProtocol::MackieControlProtocol (Session& session, const char* pnam
 
 	DeviceInfo::reload_device_info ();
 	DeviceProfile::reload_device_profiles ();
+
+	set_device_info (config);
 
 	for (int i = 0; i < 9; i++) {
 		_last_bank[i] = 0;
@@ -230,25 +240,6 @@ MackieControlProtocol::stripable_is_locked_to_strip (std::shared_ptr<Stripable> 
 	}
 	return false;
 }
-
-// predicate for sort call in get_sorted_stripables
-struct StripableByPresentationOrder
-{
-	bool operator () (const std::shared_ptr<Stripable> & a, const std::shared_ptr<Stripable> & b) const
-	{
-		return a->presentation_info().order() < b->presentation_info().order();
-	}
-
-	bool operator () (const Stripable & a, const Stripable & b) const
-	{
-		return a.presentation_info().order() < b.presentation_info().order();
-	}
-
-	bool operator () (const Stripable * a, const Stripable * b) const
-	{
-		return a->presentation_info().order() < b->presentation_info().order();
-	}
-};
 
 struct mcpStripableSorter
 {
@@ -394,6 +385,11 @@ MackieControlProtocol::n_strips (bool with_locked_strips) const
 int
 MackieControlProtocol::switch_banks (uint32_t initial, bool force)
 {
+	/* The semantics of "initial" are: the nth-Stripable of whatever list
+	   ::get_sorted_stripahles() returns for us, given the current view
+	   mode.
+	*/
+
 	DEBUG_TRACE (DEBUG::MackieControl, string_compose ("switch banking to start at %1 force ? %2 current = %3\n", initial, force, _current_initial_bank));
 
 	if (initial == _current_initial_bank && !force) {
@@ -402,17 +398,15 @@ MackieControlProtocol::switch_banks (uint32_t initial, bool force)
 	}
 
 	Sorted sorted = get_sorted_stripables();
-	uint32_t strip_cnt = n_strips (false); // do not include locked strips
-					       // in this count
 
-	if (initial >= sorted.size() && !force) {
-		DEBUG_TRACE (DEBUG::MackieControl, string_compose ("bank target %1 exceeds route range %2\n",
-		                                                   _current_initial_bank, sorted.size()));
-		/* too high, we can't get there */
+	if (initial >=  sorted.size()) {
+		DEBUG_TRACE (DEBUG::MackieControl, string_compose ("cannot bank to %1 since we only have %2\n", initial, sorted.size()));
 		return -1;
 	}
 
-	if (sorted.size() <= strip_cnt && _current_initial_bank == 0 && !force) {
+	uint32_t strip_cnt = n_strips (false); // do not include locked strips
+
+	if ((sorted.size() <= strip_cnt) && (_current_initial_bank == 0) && !force) {
 		/* no banking - not enough stripables to fill all strips and we're
 		 * not at the first one.
 		 */
@@ -421,63 +415,74 @@ MackieControlProtocol::switch_banks (uint32_t initial, bool force)
 		return -1;
 	}
 
+	Sorted::iterator first = sorted.begin();
+	uint32_t n = initial;
+	while (n) {
+		first++;
+		--n;
+	}
+
 	_current_initial_bank = initial;
 	_current_selected_track = -1;
 
 	// Map current bank of stripables onto each surface(+strip)
 
-	if (_current_initial_bank < sorted.size()) {
 
-		DEBUG_TRACE (DEBUG::MackieControl, string_compose ("switch to %1, %2, available stripables %3 on %4 surfaces\n",
-								   _current_initial_bank, strip_cnt, sorted.size(),
-								   surfaces.size()));
+	DEBUG_TRACE (DEBUG::MackieControl, string_compose ("switch to %1, %2, available stripables %3 on %4 surfaces\n",
+	                                                   _current_initial_bank, strip_cnt, sorted.size(),
+	                                                   surfaces.size()));
 
-		// link stripables to strips
+	// link stripables to strips
 
-		Sorted::iterator r = sorted.begin() + _current_initial_bank;
+	Sorted::iterator r = first;
 
-		{
-			PBD::Mutex::Lock lm (surfaces_lock);
-			for (Surfaces::iterator si = surfaces.begin(); si != surfaces.end(); ++si) {
-				vector<std::shared_ptr<Stripable> > stripables;
-				uint32_t added = 0;
+	{
+		PBD::Mutex::Lock lm (surfaces_lock);
+		for (Surfaces::iterator si = surfaces.begin(); si != surfaces.end(); ++si) {
 
-				DEBUG_TRACE (DEBUG::MackieControl, string_compose ("surface has %1 unlocked strips\n", (*si)->n_strips (false)));
+			vector<std::shared_ptr<Stripable> > stripables;
+			uint32_t added = 0;
 
-				for (; r != sorted.end() && added < (*si)->n_strips (false); ++r, ++added) {
-					stripables.push_back (*r);
-				}
+			DEBUG_TRACE (DEBUG::MackieControl, string_compose ("surface has %1 unlocked strips\n", (*si)->n_strips (false)));
 
-				DEBUG_TRACE (DEBUG::MackieControl, string_compose ("give surface %1 stripables\n", stripables.size()));
+			for (; r != sorted.end() && added < (*si)->n_strips (false); ++r, ++added) {
+				stripables.push_back (*r);
+			}
 
-				(*si)->map_stripables (stripables);
+			DEBUG_TRACE (DEBUG::MackieControl, string_compose ("give surface %1 stripables\n", stripables.size()));
 
-				// Force RGB update on next redisplay
-				if (_device_info.is_v1m() || _device_info.is_p1m() || _device_info.is_p1nano()) {
-					(*si)->force_icon_rgb_update();
-				}
+			(*si)->map_stripables (stripables);
+
+			// Force RGB update on next redisplay
+			if (_device_info.is_v1m() || _device_info.is_p1m() || _device_info.is_p1nano()) {
+				(*si)->force_icon_rgb_update();
 			}
 		}
-
-	} else {
-		/* all strips need to be reset */
-		DEBUG_TRACE (DEBUG::MackieControl, string_compose ("clear all strips, bank target %1  is outside route range %2\n",
-		                                                   _current_initial_bank, sorted.size()));
-		{
-			PBD::Mutex::Lock lm (surfaces_lock);
-			for (Surfaces::iterator si = surfaces.begin(); si != surfaces.end(); ++si) {
-				vector<std::shared_ptr<Stripable> > stripables;
-				/* pass in an empty stripables list, so that all strips will be reset */
-				(*si)->map_stripables (stripables);
-			}
-		}
-		return -1;
 	}
 
 	/* current bank has not been saved */
 	session->set_dirty();
 
 	return 0;
+}
+
+std::map<std::string, std::vector<std::string>>
+MackieControlProtocol::enumerate ()
+{
+	std::map<std::string, std::vector<std::string>>	devices;
+	DeviceInfo::reload_device_info();
+
+	for (const auto& device : DeviceInfo::device_info) {
+		if (!device.second.manufacturer().empty()) {
+			if (devices.find(device.second.manufacturer()) != devices.end()) {
+				devices[device.second.manufacturer()].push_back(device.second.name());
+			} else {
+				devices.insert({device.second.manufacturer(), {device.second.name()}});
+			}
+		}
+	}
+
+	return devices;
 }
 
 int
@@ -968,7 +973,7 @@ MackieControlProtocol::create_surfaces ()
 
 			/* async MIDI port */
 
-			asp->xthread().set_receive_handler (sigc::bind (sigc::mem_fun (this, &MackieControlProtocol::midi_input_handler), &input_port));
+			asp->xthread().set_receive_handler (sigc::bind (sigc::mem_fun (*this, &MackieControlProtocol::midi_input_handler), &input_port));
 			asp->xthread().attach (main_loop()->get_context());
 
 		} else {
@@ -1111,11 +1116,6 @@ MackieControlProtocol::set_state (const XMLNode & node, int version)
 	uint32_t bank = 0;
 	// fetch current bank
 	node.get_property (X_("bank"), bank);
-
-	std::string device_name;
-	if (node.get_property (X_("device-name"), device_name)) {
-		set_device_info (device_name);
-	}
 
 	std::string device_profile_name;
 	if (node.get_property (X_("device-profile"), device_profile_name)) {
@@ -1884,6 +1884,7 @@ MackieControlProtocol::set_view_mode (ViewMode m)
 void
 MackieControlProtocol::display_view_mode ()
 {
+	DEBUG_TRACE (DEBUG::MackieControl, string_compose ("display view mode for %1\n", view_mode()));
 	{
 		PBD::Mutex::Lock lm (surfaces_lock);
 
@@ -2431,6 +2432,36 @@ MackieControlProtocol::is_mapped (std::shared_ptr<Stripable> r) const
 void
 MackieControlProtocol::stripable_selection_changed ()
 {
+	if (!_device_info.single_fader_follows_selection() && _device_info.follows_selection()) {
+		std::shared_ptr<Stripable> ss = ControlProtocol::first_selected_stripable ();
+		if (ss) {
+			if (!is_mapped (ss)) {
+
+				Sorted sorted = get_sorted_stripables();
+				int32_t n = 0;
+				bool found = false;
+
+				/* find the ordinal for the first selected
+				 * stripable among the currently visible
+				 * stripables. Note: it may not be visible due
+				 * to a subview modes.
+				 */
+
+				for (auto const & s : sorted) {
+					if (s == ss) {
+						found = true;
+						break;
+					}
+					++n;
+				}
+
+				if (found) {
+					switch_banks (n, false);
+				}
+			}
+		}
+	}
+
 	//this function is called after the stripable selection is "stable", so this is the place to check surface selection state
 	{
 		PBD::Mutex::Lock lm (surfaces_lock);

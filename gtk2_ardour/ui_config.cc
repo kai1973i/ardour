@@ -170,14 +170,13 @@ UIConfiguration::parameter_changed (string param)
 void
 UIConfiguration::reset_gtk_theme ()
 {
-	std::string color_scheme_string("gtk_color_scheme = \"");
+	std::string color_scheme_string;
 
-	for (ColorAliases::iterator g = color_aliases.begin(); g != color_aliases.end(); ++g) {
+	for (auto const & [alias,name] : color_aliases) {
 
-		if (g->first.find ("gtk_") == 0) {
-			const string gtk_name = g->first.substr (4);
-			Gtkmm2ext::Color a_color = color (g->second);
-
+		if (alias.find ("gtk_") == 0) {
+			const string gtk_name = alias.substr (4);
+			Gtkmm2ext::Color a_color = color (name);
 			color_scheme_string += gtk_name + ":#" + color_to_hex_string_no_alpha (a_color) + ';';
 		}
 	}
@@ -237,11 +236,6 @@ UIConfiguration::pre_gui_init ()
 #ifndef USE_CAIRO_IMAGE_SURFACE
 	if (get_cairo_image_surface()) {
 		g_setenv ("ARDOUR_IMAGE_SURFACE", "1", 1);
-	}
-#endif
-#ifdef __APPLE__
-	if (NSGLDisable == get_nsgl_view_mode()) {
-		g_setenv ("ARDOUR_NSGL", "0", 0);
 	}
 #endif
 	return 0;

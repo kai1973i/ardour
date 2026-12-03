@@ -87,6 +87,7 @@
 #include "public_editor.h"
 #include "region_view.h"
 #include "selection.h"
+#include "scale_dialog.h"
 #include "streamview.h"
 #include "ui_config.h"
 #include "utils.h"
@@ -430,10 +431,12 @@ RouteTimeAxisView::label_view ()
 	string x = _route->name ();
 	if (x != name_label.get_text ()) {
 		name_label.set_text (x);
+		ArdourWidgets::set_tooltip (name_label, string_compose (_("%1 (double click to edit)"), x));
 	}
 
 	inactive_label.set_text (string_compose("(%1)", x));
 	inactive_label.show ();
+	ArdourWidgets::set_tooltip (inactive_label, string_compose (_("%1 (Inactive, right click to activate)"), x));
 
 	const int64_t track_number = _route->track_number ();
 	if (track_number == 0) {
@@ -587,7 +590,7 @@ RouteTimeAxisView::build_automation_action_menu (bool for_selection)
 	}
 
 	if (trim_track) {
-		items.push_back (CheckMenuElem (_("Trim"), sigc::mem_fun (*this, &RouteTimeAxisView::update_trim_track_visibility)));
+		items.push_back (CheckMenuElem (S_("Gain|Trim"), sigc::mem_fun (*this, &RouteTimeAxisView::update_trim_track_visibility)));
 		trim_automation_item = dynamic_cast<Gtk::CheckMenuItem*> (&items.back ());
 		trim_automation_item->set_active (single_track_selected &&
 		                                  string_to<bool>(trim_track->gui_property ("visible")));
@@ -614,6 +617,34 @@ RouteTimeAxisView::build_automation_action_menu (bool for_selection)
 		for (set<Evoral::Parameter>::const_iterator p = params.begin(); p != params.end(); ++p) {
 			_main_automation_menu_map[*p] = pan_automation_item;
 		}
+	}
+}
+
+void
+RouteTimeAxisView::edit_scale ()
+{
+	if (!_route || !_route->key()) {
+		return;
+	}
+
+	ScaleDialog sd (_route->name());
+
+	sd.set (_route->key());
+	sd.sensitize_remove (_route->own_scale());
+
+	sd.present ();
+
+	int response = sd.run ();
+
+	switch (response) {
+	case RESPONSE_OK:
+		_route->set_key (sd.get());
+		break;
+	case RESPONSE_REJECT:
+		_route->set_key (nullptr);
+		break;
+	default:
+		return;
 	}
 }
 
@@ -793,9 +824,14 @@ RouteTimeAxisView::build_display_menu ()
 		build_playlist_menu ();
 		items.push_back (MenuElem (_("Playlist"), *playlist_action_menu));
 		items.back().set_sensitive (_editor.get_selection().tracks.size() <= 1);
+		items.push_back (SeparatorElem());
 	}
 
-	{
+	if (active) {
+		items.push_back (MenuElem (_("Scale..."), sigc::mem_fun (*this, &RouteTimeAxisView::edit_scale)));
+		add_scale_related_menu_items (items);
+		items.push_back (SeparatorElem());
+
 		std::shared_ptr<MidiTrack> mt (std::dynamic_pointer_cast<MidiTrack> (_route));
 		if (mt) {
 			items.push_back (CheckMenuElem (_("Chase MIDI notes")));
@@ -804,15 +840,14 @@ RouteTimeAxisView::build_display_menu ()
 			c->signal_activate().connect ([mt]() { mt->set_chase_notes (!mt->chase_notes()); });
 			items.push_back (SeparatorElem());
 		}
-	}
 
-	if (!is_midi_track () && _route->the_instrument ()) {
-		/* MIDI Bus */
-		items.push_back (MenuElem (_("Patch Selector..."),
-					sigc::mem_fun(*this, &RouteUI::select_midi_patch)));
-		items.push_back (SeparatorElem());
+		if (!is_midi_track () && _route->the_instrument ()) {
+			/* MIDI Bus */
+			items.push_back (MenuElem (_("Patch Selector..."),
+						sigc::mem_fun(*this, &RouteUI::select_midi_patch)));
+			items.push_back (SeparatorElem());
+		}
 	}
-
 
 	if (active) {
 		WeakRouteList r;

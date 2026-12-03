@@ -276,7 +276,7 @@ LaunchPadX::begin_using_device ()
 	AsyncMIDIPort* asp;
 
 	asp = dynamic_cast<AsyncMIDIPort*> (_daw_in_port);
-	asp->xthread().set_receive_handler (sigc::bind (sigc::mem_fun (this, &MIDISurface::midi_input_handler), _daw_in_port));
+	asp->xthread().set_receive_handler (sigc::bind (sigc::mem_fun (*this, &MIDISurface::midi_input_handler), _daw_in_port));
 	asp->xthread().attach (main_loop()->get_context());
 
 	light_logo ();
@@ -769,7 +769,7 @@ LaunchPadX::connect_daw_ports ()
          */
 
 #ifdef LAUNCHPAD_MINI
-        std::regex rx (X_("Launchpad Mini.*(DAW|MIDI 1|DA$)"), std::regex::extended);
+        std::regex rx (X_("Launchpad Mini.*(DAW|MIDI 1|DA )"), std::regex::extended);
 #else
         std::regex rx (X_("Launchpad X.*(DAW|MIDI 1|DA$)"), std::regex::extended);
 #endif

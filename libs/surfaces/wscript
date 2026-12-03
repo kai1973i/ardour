@@ -63,6 +63,7 @@ def configure(conf):
     autowaf.check_pkg(conf, 'libwebsockets', uselib_store='WEBSOCKETS', atleast_version='2.0.0', mandatory=False)
     if conf.is_defined('HAVE_WEBSOCKETS'):
         children += [ 'websockets' ]
+        children += [ 'mcp_http' ]
 
     for i in children:
         conf.recurse(i)
@@ -77,16 +78,17 @@ def build(bld):
     bld.recurse('launch_control_xl')
     bld.recurse('osc')
     bld.recurse('console1')
-    bld.recurse('launchpad_pro')
-    bld.recurse('launchpad_x')
-    bld.recurse('launchkey_4')
 
     if bld.is_defined('BUILD_WIIMOTE'):
         bld.recurse('wiimote')
     if bld.is_defined('HAVE_USB'):
         bld.recurse('push2')
         bld.recurse('contourdesign')
+        bld.recurse('launchpad_pro')
+        bld.recurse('launchpad_x')
+        bld.recurse('launchkey_4')
     if bld.is_defined('BUILD_MASCHINE'):
         bld.recurse('maschine2')
     if bld.is_defined ('HAVE_WEBSOCKETS'):
         bld.recurse('websockets')
+        bld.recurse('mcp_http')

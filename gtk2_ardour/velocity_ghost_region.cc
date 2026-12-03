@@ -51,7 +51,7 @@ using namespace Temporal;
 
 VelocityGhostRegion::VelocityGhostRegion (MidiRegionView& mrv, TimeAxisView& tv, TimeAxisView& source_tv, double initial_unit_pos)
 	: MidiGhostRegion (mrv, tv, source_tv, initial_unit_pos)
-	, VelocityDisplay (trackview.editor(), *mrv.midi_stream_view(), mrv, *base_rect, *_note_group, MidiGhostRegion::events, MidiGhostRegion::_outline)
+	, VelocityDisplay (trackview.editor(), *mrv.midi_stream_view(), mrv, *base_rect, MidiGhostRegion::events, MidiGhostRegion::_outline)
 
 {
 }
@@ -122,4 +122,16 @@ void
 VelocityGhostRegion::update_hit (GhostEvent* gev)
 {
 	update_note (gev);
+}
+
+void
+VelocityGhostRegion::model_changed ()
+{
+	/* show all notes (lollipops), regardless of the MRV's current note range */
+	for (GhostEvent::EventList::iterator i = MidiGhostRegion::events.begin(); i != MidiGhostRegion::events.end(); ++i) {
+		std::shared_ptr<GhostEvent::NoteType> note = i->first;
+		GhostEvent* cne = i->second;
+		update_note (cne);
+		cne->item->show ();
+	}
 }

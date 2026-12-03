@@ -114,10 +114,16 @@ public:
 
 	void set_visibility_note_range (MidiStreamView::VisibleNoteRange range, bool apply_to_selection = false);
 
+	void entered ();
+	void exited ();
+
+	void add_scale_related_menu_items (Gtk::Menu_Helpers::MenuList&);
+
 protected:
 	void start_step_editing ();
 	void stop_step_editing ();
 	void processors_changed (ARDOUR::RouteProcessorChange);
+	void route_property_changed (PBD::PropertyChange const &);
 
 private:
 	void _midnam_channel_changed();
@@ -154,9 +160,6 @@ private:
 	PianoRollHeader*              _piano_roll_header;
 	Gtk::RadioMenuItem*           _note_mode_item;
 	Gtk::RadioMenuItem*           _percussion_mode_item;
-	Gtk::RadioMenuItem*           _meter_color_mode_item;
-	Gtk::RadioMenuItem*           _channel_color_mode_item;
-	Gtk::RadioMenuItem*           _track_color_mode_item;
 	Gtk::VBox                     _midi_controls_box;
 	MidiChannelSelectorWindow*    _channel_selector;
 

@@ -80,19 +80,6 @@ ArdourDropdown::on_button_press_event (GdkEventButton* ev)
 	return true;
 }
 
-void
-ArdourDropdown::set_active (int c)
-{
-	int n = c;
-	for (auto& i : _menu.items()) {
-		if (0 == n--) {
-			_menu.set_active (c);
-			_menu.activate_item (i);
-			break;
-		}
-	}
-}
-
 int
 ArdourDropdown::get_active_row_number () const
 {
@@ -112,6 +99,26 @@ ArdourDropdown::get_active_row_number () const
 	return -1;
 }
 
+std::string
+ArdourDropdown::get_active () const
+{
+	const MenuItem* current_active = _menu.get_active();
+
+	if (!current_active) {
+		return std::string();
+	}
+
+	for (auto const& i : _menu.items ()) {
+		if (&i == current_active) {
+			LblMenuItem const* m = dynamic_cast<LblMenuItem const*> (&i);
+			if (m) {
+				return m->label();
+			}
+			return i.get_label();
+		}
+	}
+	return std::string();
+}
 void
 ArdourDropdown::set_active (std::string const& text)
 {
@@ -138,6 +145,21 @@ ArdourDropdown::set_active (std::string const& text)
 	}
 	set_text (text);
 	StateChanged (); /* EMIT SIGNAL */
+}
+
+void
+ArdourDropdown::set_active (int c)
+{
+	int n = c;
+	for (auto& i : _menu.items()) {
+		if (0 == n--) {
+			_menu.set_active (c);
+			_menu.activate_item (i);
+			set_text (i.get_label());
+			StateChanged ();
+			break;
+		}
+	}
 }
 
 bool
@@ -231,13 +253,15 @@ ArdourDropdown::disable_scrolling()
 }
 
 void
-ArdourDropdown::append_text_item (std::string const& text) {
+ArdourDropdown::append_text_item (std::string const& text)
+{
 	using namespace Gtkmm2ext;
 	add_menu_elem (MenuElemNoMnemonic (text, sigc::bind (sigc::mem_fun (*this, &ArdourDropdown::default_text_handler), text)));
 }
 
 void
-ArdourDropdown::default_text_handler (std::string const& text) {
+ArdourDropdown::default_text_handler (std::string const& text)
+{
 	set_text (text);
 	StateChanged (); /* EMIT SIGNAL */
 }

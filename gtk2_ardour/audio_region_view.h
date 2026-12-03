@@ -106,7 +106,10 @@ public:
 	std::shared_ptr<RegionFxLine> fx_line() const { return _fx_line; }
 
 	void region_changed (const PBD::PropertyChange&);
+
 	void envelope_active_changed ();
+	void envelope_changed ();
+	void set_envelope_shifting (bool);
 
 	GhostRegion* add_ghost (TimeAxisView&);
 
@@ -241,6 +244,8 @@ private:
 	bool trim_fade_in_drag_active;
 	bool trim_fade_out_drag_active;
 
+	bool hovered;
+
 	void set_region_fx_line (std::shared_ptr<ARDOUR::AutomationControl>, std::shared_ptr<ARDOUR::RegionFxPlugin>, uint32_t);
 
 	PBD::ID  _rfx_id;
@@ -249,4 +254,3 @@ private:
 
 	PBD::ScopedConnection _region_fx_connection;
 };
-

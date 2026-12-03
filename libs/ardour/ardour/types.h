@@ -43,6 +43,12 @@
 
 #include <inttypes.h>
 
+#if defined _MSC_VER
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#endif
+
 #include "temporal/bbt_time.h"
 #include "temporal/range.h"
 #include "temporal/superclock.h"
@@ -285,7 +291,8 @@ enum ChannelMode {
 enum ColorMode {
 	MeterColors = 0,
 	ChannelColors,
-	TrackColor
+	TrackColor,
+	PitchColors,
 };
 
 enum SnapPref {
@@ -653,6 +660,7 @@ enum SyncSource {
 	MTC,
 	MIDIClock,
 	LTC,
+	WallClock,
 };
 
 enum TransportRequestSource {
@@ -662,6 +670,7 @@ enum TransportRequestSource {
 	TRS_LTC,
 	TRS_MMC,
 	TRS_UI,
+	TRS_WallClock,
 };
 
 enum TransportRequestType {
@@ -740,12 +749,6 @@ enum PluginGUIBehavior {
 	PluginGUIHide,
 	PluginGUIDestroyAny,
 	PluginGUIDestroyVST,
-};
-
-enum AppleNSGLViewMode {
-	NSGLHiRes,
-	NSGLLoRes,
-	NSGLDisable,
 };
 
 /** A struct used to describe changes to processors in a route.
@@ -915,6 +918,17 @@ enum LocateTransportDisposition {
 	RollIfAppropriate
 };
 
+
+enum KeyEnforcementPolicy {
+ 	NoDraw = 0x1, /* do not show visually as candidate for new notes */
+	NoInsert = 0x2,
+	NoPlay = 0x4,
+	ForceLower = 0x8,
+	ForceHigher = 0x10,
+	ForceNearest = 0x20,
+	ShowKey = 0x40
+};
+
 enum CueBehavior {
 	FollowCues = 0x1,
 	ImplicitlyIgnoreCues = 0x2
@@ -1022,6 +1036,22 @@ enum VST3KnobMode {
 	VST3KnobCircularMode = 0,
 	VST3KnobRelativCircularMode,
 	VST3KnobLinearMode
+};
+
+enum MusicalModeType {
+	AbsolutePitch,
+	PitchClass,
+	RatioSteps,
+	RatioFromRoot,
+	MidiNote,
+};
+
+enum TuningSystem {
+	TwelveTone,
+};
+
+enum SurfaceCallbackType {
+	CreateSession,
 };
 
 } // namespace ARDOUR

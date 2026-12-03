@@ -62,6 +62,7 @@
 #include "control_point.h"
 #include "editing_context.h"
 #include "gui_thread.h"
+#include "keyboard.h"
 #include "rgb_macros.h"
 #include "public_editor.h"
 #include "selection.h"
@@ -96,6 +97,7 @@ AutomationLine::AutomationLine (const string&                   name,
 	:_name (name)
 	, _height (0)
 	, _line_color_name ("automation line")
+	, _sensitive_line_color (0x0)
 	, _insensitive_line_color (0x0)
 	, _view_index_offset (0)
 	, alist (al)
@@ -109,6 +111,7 @@ AutomationLine::AutomationLine (const string&                   name,
 	, _parent_group (parent)
 	, _drag_base (drag_base)
 	, _offset (0)
+	, _inf_recovery_val (0)
 	, _maximum_time (timepos_t::max (al->time_domain()))
 	, _fill (false)
 	, _desc (desc)
@@ -154,14 +157,6 @@ AutomationLine::set_sensitive (bool yn)
 	_sensitive = yn;
 
 	set_line_color (_line_color_name, _line_color_mod);
-
-	for (auto & cp : control_points) {
-		if (yn) {
-			cp->show();
-		} else {
-			cp->hide ();
-		}
-	}
 }
 
 timepos_t
@@ -193,11 +188,11 @@ AutomationLine::update_visibility ()
 			line->hide ();
 		}
 
-		if (_visible & ControlPoints) {
+		if (_sensitive && (_visible & ControlPoints)) {
 			for (auto & cp : control_points) {
 				cp->show ();
 			}
-		} else if (_visible & SelectedControlPoints) {
+		} else if (_sensitive && (_visible & SelectedControlPoints)) {
 			for (auto & cp : control_points) {
 				if (cp->selected()) {
 					cp->show ();
@@ -214,7 +209,7 @@ AutomationLine::update_visibility ()
 	} else {
 		line->hide ();
 		for (auto & cp : control_points) {
-			if (_visible & ControlPoints) {
+			if (_sensitive && (_visible & ControlPoints)) {
 				cp->show ();
 			} else {
 				cp->hide ();
@@ -304,7 +299,11 @@ AutomationLine::set_line_color (string const & color_name, string color_mod)
 	_line_color_mod = color_mod;
 
 	if (_sensitive) {
-		line->set_outline_color (UIConfiguration::instance().color (color_name));
+		if (_sensitive_line_color) {
+			line->set_outline_color (_sensitive_line_color);
+		} else {
+			line->set_outline_color (UIConfiguration::instance().color (color_name));
+		}
 	} else {
 		line->set_outline_color (_insensitive_line_color);
 	}
@@ -337,6 +336,12 @@ void
 AutomationLine::set_insensitive_line_color (uint32_t color)
 {
 	_insensitive_line_color = color;
+}
+
+void
+AutomationLine::set_sensitive_line_color (uint32_t color)
+{
+	_sensitive_line_color = color;
 }
 
 uint32_t
@@ -659,10 +664,14 @@ AutomationLine::ContiguousControlPoints::clamp_dt (timecnt_t const & dt, timepos
 	 */
 
 	possible_pos = max (possible_pos, Temporal::timepos_t (possible_pos.time_domain()));
-	possible_pos = min (possible_pos, line_limit);
 
-	possible_pos = max (possible_pos, before_x); // can't move later than following point
-	possible_pos = min (possible_pos, after_x);  // can't move earlier than preceding point
+	/* line_limit is exclusive
+	 * but the last event must be *within* the region boundaries, hence the decrement()
+	 */
+	possible_pos = min (possible_pos, line_limit.decrement());
+
+	possible_pos = max (possible_pos, before_x); // can't move earlier than preceding point
+	possible_pos = min (possible_pos, after_x);  // can't move later than following point
 
 	return (*reference_point->model())->when.distance (possible_pos);
 }
@@ -720,10 +729,10 @@ AutomationLine::dt_to_dx (timepos_t const & pos, timecnt_t const & dt)
  *  @return x position and y fraction that were actually used (once clamped).
  */
 pair<float, float>
-AutomationLine::drag_motion (timecnt_t const & pdt, float fraction, bool ignore_x, bool with_push, uint32_t& final_index)
+AutomationLine::drag_motion (timecnt_t const & pdt, float fraction, bool ignore_x, bool with_push)
 {
 	if (_drag_points.empty()) {
-		return pair<double,float> (fraction, _desc.is_linear () ? 0 : 1);
+		return pair<float, float> (fraction, _desc.is_linear () ? 0.0f : 1.0f);
 	}
 
 	timecnt_t dt (pdt);
@@ -768,16 +777,23 @@ AutomationLine::drag_motion (timecnt_t const & pdt, float fraction, bool ignore_
 		_drag_had_movement = true;
 	}
 
-	/* OK, now on to the stuff related to *this* motion event. First, for
-	 * each contiguous range, figure out the maximum x-axis motion we are
-	 * allowed (because of neighbouring points that are not moving.
+	/* OK, now on to the stuff related to *this* motion event. First,
+	 * ensure we are not moving a x-locked point within a contiguous range
+	 */
+
+	if (!_drag_points.front()->can_slide() || !_drag_points.back()->can_slide()) {
+		dt = timecnt_t (0);
+	}
+
+	/* Then, figure out the maximum x-axis motion we are allowed
+	 * (because of neighbouring points that are not moving).
 	 *
 	 * if we are moving forwards with push, we don't need to do this,
 	 * since all later points will move too.
 	 */
 
 	if (dt.is_negative() || (dt.is_positive() && !with_push)) {
-		const timepos_t line_limit = maximum_time().decrement() + _offset;
+		const timepos_t line_limit = maximum_time() + _offset;
 		for (auto const & ccp : contiguous_points){
 			dt = ccp->clamp_dt (dt, line_limit);
 		}
@@ -791,6 +807,8 @@ AutomationLine::drag_motion (timecnt_t const & pdt, float fraction, bool ignore_
 		view_to_model_coord_y (value0);
 		view_to_model_coord_y (value1);
 		delta_value = compute_delta (value0, value1);
+		/* store absolute value in case we need to recover from -inf */
+		_inf_recovery_val = value1;
 	}
 
 	/* special case -inf */
@@ -822,15 +840,31 @@ AutomationLine::drag_motion (timecnt_t const & pdt, float fraction, bool ignore_
 		}
 
 		if (with_push) {
-			final_index = contiguous_points.back()->back()->view_index () + 1;
+			/* move all pushed points, between contiguous sets of selected points
+			 * and after the last selected point
+			 */
 			ControlPoint* p;
-			uint32_t i = final_index;
+			vector<CCP>::iterator next_ccp;
+			uint32_t start;
+			uint32_t end;
 
-			while ((p = nth (i)) != 0 && p->can_slide()) {
+			for (vector<CCP>::iterator ccp = contiguous_points.begin(); ccp != contiguous_points.end(); ++ccp) {
 
-				p->move_to (dt_to_dx ((*p->model())->when, dt), p->get_y(), ControlPoint::Full);
-				reset_line_coords (*p);
-				++i;
+				if ((*ccp) != contiguous_points.back()) {
+					next_ccp = ccp + 1;
+					start = (*ccp)->back()->view_index () + 1;
+					end = (*next_ccp)->front()->view_index () - 1;
+				} else {
+					start = (*ccp)->back()->view_index () + 1;
+					end = control_points.size() - 1;
+				}
+
+				for (uint32_t i = start; i <= end; i++) {
+					if ((p = nth (i)) != 0 && p->can_slide()) {
+						p->move_to (dt_to_dx ((*p->model())->when, dt), p->get_y(), ControlPoint::Full);
+						reset_line_coords (*p);
+					}
+				}
 			}
 		}
 
@@ -857,12 +891,12 @@ AutomationLine::drag_motion (timecnt_t const & pdt, float fraction, bool ignore_
 	_last_drag_fraction = result_frac;
 	did_push = with_push;
 
-	return pair<float, float> (result_frac, effective_delta);
+	return pair<float, float> (static_cast<float>(result_frac), effective_delta);
 }
 
 /** Should be called to indicate the end of a drag */
 void
-AutomationLine::end_drag (bool with_push, uint32_t final_index)
+AutomationLine::end_drag (bool with_push)
 {
 	if (!_drag_had_movement) {
 		return;
@@ -872,11 +906,30 @@ AutomationLine::end_drag (bool with_push, uint32_t final_index)
 	bool moved = sync_model_with_view_points (_drag_points);
 
 	if (with_push) {
+		/* sync all pushed points, between contiguous sets of selected points
+		 * and after the last selected point
+		 */
 		ControlPoint* p;
-		uint32_t i = final_index;
-		while ((p = nth (i)) != 0 && p->can_slide()) {
-			moved = sync_model_with_view_point (*p) || moved;
-			++i;
+		vector<CCP>::iterator next_ccp;
+		uint32_t start;
+		uint32_t end;
+
+		for (vector<CCP>::iterator ccp = contiguous_points.begin(); ccp != contiguous_points.end(); ++ccp) {
+
+				if ((*ccp) != contiguous_points.back()) {
+					next_ccp = ccp + 1;
+					start = (*ccp)->back()->view_index () + 1;
+					end = (*next_ccp)->front()->view_index () - 1;
+				} else {
+					start = (*ccp)->back()->view_index () + 1;
+					end = control_points.size() - 1;
+				}
+
+				for (uint32_t i = start; i <= end; i++) {
+					if ((p = nth (i)) != 0 && p->can_slide()) {
+						moved = sync_model_with_view_point (*p) || moved;
+					}
+				}
 		}
 	}
 
@@ -894,6 +947,13 @@ AutomationLine::end_drag (bool with_push, uint32_t final_index)
 
 	_editing_context.session()->set_dirty ();
 	did_push = false;
+
+	if (with_push) {
+		/* we may have pushed some points beyond the region's end and these will be truncated,
+		 * make sure the we're up to date.
+		 */
+		reset();
+	}
 
 	contiguous_points.clear ();
 }
@@ -1093,8 +1153,11 @@ AutomationLine::set_selected_points (PointSelection const & points)
 
 	if (points.empty()) {
 		remove_visibility (SelectedControlPoints);
-	} else {
+	} else if (!(_visible & SelectedControlPoints)) {
 		add_visibility (SelectedControlPoints);
+	} else {
+		/* make sure points are visible when added to an existing selection */
+		update_visibility();
 	}
 
 	set_colors ();
@@ -1589,8 +1652,7 @@ AutomationLine::apply_delta (double& val, double delta) const
 {
 	if (val == 0 && !_desc.is_linear () && delta >= 1.0) {
 		/* recover from -inf */
-		val = 1.0 / _height;
-		view_to_model_coord_y (val);
+		val = _inf_recovery_val;
 		return;
 	}
 	val = _desc.apply_delta (val, delta);
@@ -1778,7 +1840,9 @@ AutomationLine::add (std::shared_ptr<AutomationControl> control, GdkEvent* event
 
 	_editing_context.snap_to_with_modifier (when, event);
 
-	if (!from_kbd && (UIConfiguration::instance().get_new_automation_points_on_lane() || control->list()->size () == 0)) {
+	bool ignore_y = ArdourKeyboard::indicates_constraint (event->button.state) || UIConfiguration::instance().get_new_automation_points_on_lane();
+
+	if (!from_kbd && (ignore_y || control->list()->size () == 0)) {
 		if (control->list()->size () == 0) {
 			y = control->get_value ();
 		} else {

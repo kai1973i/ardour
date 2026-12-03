@@ -101,8 +101,6 @@
 #include "step_editor.h"
 #include "note_base.h"
 
-#include "ardour/midi_track.h"
-
 #include "pbd/i18n.h"
 
 using namespace ARDOUR;
@@ -113,7 +111,6 @@ using namespace Editing;
 using namespace std;
 
 // Minimum height at which a control is displayed
-static const uint32_t MIDI_CONTROLS_BOX_MIN_HEIGHT = 160;
 static const uint32_t KEYBOARD_MIN_HEIGHT = 130;
 
 #define DEFAULT_MIDNAM_MODEL (X_("Generic"))
@@ -126,9 +123,6 @@ MidiTimeAxisView::MidiTimeAxisView (PublicEditor& ed, Session* sess, ArdourCanva
 	, _piano_roll_header(nullptr)
 	, _note_mode_item(0)
 	, _percussion_mode_item(nullptr)
-	, _meter_color_mode_item(nullptr)
-	, _channel_color_mode_item(nullptr)
-	, _track_color_mode_item(0)
 	, _channel_selector (nullptr)
 	, midnam_selector (nullptr)
 	, _step_edit_item (nullptr)
@@ -157,6 +151,10 @@ MidiTimeAxisView::parameter_changed (string const & param)
 	if (param == X_("note-name-display")) {
 		if (_piano_roll_header) {
 			_piano_roll_header->instrument_info_change ();
+		}
+	} else if (param == X_("default-midi-note-color-mode")) {
+		if (_view) {
+			midi_view()->set_color_mode (UIConfiguration::instance().get_default_midi_note_color_mode());
 		}
 	}
 }
@@ -753,6 +751,16 @@ MidiTimeAxisView::append_extra_display_menu_items ()
 }
 
 void
+MidiTimeAxisView::add_scale_related_menu_items (Gtk::Menu_Helpers::MenuList& items)
+{
+	using namespace Menu_Helpers;
+
+	if (midi_view()) {
+		items.push_back (MenuElem (_("Key Enforcement"), *(midi_view()->build_key_enforcement_menu())));
+	}
+}
+
+void
 MidiTimeAxisView::toggle_restore_pgm_on_load ()
 {
 	midi_track ()->set_restore_pgm_on_load (!midi_track ()->restore_pgm_on_load ());
@@ -1133,26 +1141,35 @@ MidiTimeAxisView::build_color_mode_menu()
 	ColorMode cm = midi_view()->color_mode ();
 
 	RadioMenuItem::Group mode_group;
+	RadioMenuItem* rmi;
+
 	items.push_back (
 		RadioMenuElem (mode_group, _("Meter Colors"),
 		               sigc::bind (sigc::mem_fun (*this, &MidiTimeAxisView::set_color_mode),
 		                           MeterColors, false, true, true)));
-	_meter_color_mode_item = dynamic_cast<RadioMenuItem*>(&items.back());
-	_meter_color_mode_item->set_active(cm == MeterColors);
+	rmi = dynamic_cast<RadioMenuItem*>(&items.back());
+	rmi->set_active(cm == MeterColors);
 
 	items.push_back (
 		RadioMenuElem (mode_group, _("Channel Colors"),
 		               sigc::bind (sigc::mem_fun (*this, &MidiTimeAxisView::set_color_mode),
 		                           ChannelColors, false, true, true)));
-	_channel_color_mode_item = dynamic_cast<RadioMenuItem*>(&items.back());
-	_channel_color_mode_item->set_active(cm == ChannelColors);
+	rmi = dynamic_cast<RadioMenuItem*>(&items.back());
+	rmi->set_active(cm == ChannelColors);
+
+	items.push_back (
+		RadioMenuElem (mode_group, _("Pitch Colors"),
+		               sigc::bind (sigc::mem_fun (*this, &MidiTimeAxisView::set_color_mode),
+		                           PitchColors, false, true, true)));
+	rmi = dynamic_cast<RadioMenuItem*>(&items.back());
+	rmi->set_active(cm == PitchColors);
 
 	items.push_back (
 		RadioMenuElem (mode_group, _("Track Color"),
 		               sigc::bind (sigc::mem_fun (*this, &MidiTimeAxisView::set_color_mode),
 		                           TrackColor, false, true, true)));
-	_channel_color_mode_item = dynamic_cast<RadioMenuItem*>(&items.back());
-	_channel_color_mode_item->set_active(cm == TrackColor);
+	rmi = dynamic_cast<RadioMenuItem*>(&items.back());
+	rmi->set_active(cm == TrackColor);
 
 	return mode_menu;
 }
@@ -1424,7 +1441,10 @@ void
 MidiTimeAxisView::update_control_names ()
 {
 	if (is_track()) {
-		if (_route->active()) {
+		if (_route->is_transient() && _route->active()) {
+			controls_base_selected_name = "TansientTrackBaseSelected";
+			controls_base_unselected_name = "TansientTrackBaseUnselected";
+		} else if (_route->active()) {
 			controls_base_selected_name = "MidiTrackControlsBaseSelected";
 			controls_base_unselected_name = "MidiTrackControlsBaseUnselected";
 		} else {
@@ -1540,7 +1560,7 @@ void
 MidiTimeAxisView::get_per_region_note_selection (list<pair<PBD::ID, set<std::shared_ptr<Evoral::Note<Temporal::Beats> > > > >& selection)
 {
 	_view->foreach_regionview (
-		sigc::bind (sigc::mem_fun (*this, &MidiTimeAxisView::get_per_region_note_selection_region_view), sigc::ref(selection)));
+		sigc::bind (sigc::mem_fun (*this, &MidiTimeAxisView::get_per_region_note_selection_region_view), std::ref(selection)));
 }
 
 void
@@ -1801,6 +1821,21 @@ MidiTimeAxisView::get_regions_with_selected_data (RegionSelection& rs)
 }
 
 void
+MidiTimeAxisView::route_property_changed (PBD::PropertyChange const & what_changed)
+{
+	RouteTimeAxisView::route_property_changed (what_changed);
+
+	PBD::PropertyChange our_interests;
+
+	our_interests.add (Properties::musical_mode);
+	our_interests.add (Properties::key_enforcement);
+
+	if (what_changed.contains (our_interests)) {
+		dynamic_cast<MidiStreamView*> (_view)->setup_note_lines ();
+	}
+}
+
+void
 MidiTimeAxisView::create_velocity_automation_child (Evoral::Parameter const &, bool show)
 {
 	std::shared_ptr<AutomationControl> c = midi_track()->velocity_control();
@@ -1833,4 +1868,21 @@ MidiTimeAxisView::color_mode() const
 	}
 
 	return ARDOUR::TrackColor;
+}
+
+void
+MidiTimeAxisView::entered ()
+{
+	TimeAxisView::entered ();
+
+	if (_editor.internal_editing()) {
+		_editor.enable_midi_bindings ();
+	}
+}
+
+void
+MidiTimeAxisView::exited ()
+{
+	TimeAxisView::exited();
+	_editor.disable_midi_bindings ();
 }
