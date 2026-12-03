@@ -322,7 +322,7 @@ don't have any samples, just leave this setting as it is.\n\n\
 
 	Gtkmm2ext::add_volume_shortcuts (*clip_lib_chooser);
 	clip_lib_chooser->set_title (_("Default sample library location"));
-	clip_lib_chooser->set_current_folder (ARDOUR::platform_default_clip_library_dir());
+	clip_lib_chooser->set_current_folder (ARDOUR::clip_library_dir(true));
 	clip_lib_chooser->signal_selection_changed().connect (sigc::mem_fun (*this, &NewUserWizard::clip_lib_changed));
 	clip_lib_chooser->show ();
 
@@ -397,9 +397,6 @@ NewUserWizard::on_apply ()
 		PBD::ScopedFileDescriptor fout (g_open (been_here_before_path ().c_str(), O_CREAT|O_TRUNC|O_RDWR, 0666));
 
 	}
-
-	ARDOUR_UI::instance()->copy_demo_sessions ();
-
 
 	_signal_response (int (RESPONSE_OK));
 }

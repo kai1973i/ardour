@@ -49,6 +49,7 @@ RegionFxLine::init ()
 	_rv.region()->PropertyChanged.connect (_region_changed_connection, invalidator (*this), std::bind (&RegionFxLine::region_changed, this, _1), gui_context());
 	group->raise_to_top ();
 	group->set_y_position (2);
+	set_maximum_time (timepos_t (_rv.region()->length()));
 }
 
 Temporal::timepos_t
@@ -67,10 +68,10 @@ RegionFxLine::enable_automation ()
 }
 
 void
-RegionFxLine::end_drag (bool with_push, uint32_t final_index)
+RegionFxLine::end_drag (bool with_push)
 {
 	enable_automation ();
-	EditorAutomationLine::end_drag (with_push, final_index);
+	EditorAutomationLine::end_drag (with_push);
 }
 
 void
@@ -90,5 +91,9 @@ RegionFxLine::region_changed (PBD::PropertyChange const& what_changed)
 
 	if (what_changed.contains (interesting_stuff)) {
 		reset ();
+	}
+
+	if (what_changed.contains (ARDOUR::Properties::length)) {
+		set_maximum_time (timepos_t (_rv.region()->length()));
 	}
 }

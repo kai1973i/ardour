@@ -31,6 +31,7 @@
 #include <glibmm.h>
 
 #include "pbd/cpus.h"
+#include "pbd/file_utils.h"
 #include "pbd/history_owner.h"
 #include "pbd/stateful_diff_command.h"
 #include "pbd/openuri.h"
@@ -57,9 +58,11 @@
 #include "ardour/buffer_set.h"
 #include "ardour/bundle.h"
 #include "ardour/chan_mapping.h"
+#include "ardour/control_protocol_manager.h"
 #include "ardour/convolver.h"
 #include "ardour/dB.h"
 #include "ardour/delayline.h"
+#include "ardour/demo_sessions.h"
 #include "ardour/disk_reader.h"
 #include "ardour/disk_writer.h"
 #include "ardour/dsp_filter.h"
@@ -256,7 +259,7 @@ CLASSINFO(TrackViewList);
 CLASSINFO(UIConfiguration);
 
 /* this needs to match gtk2_ardour/luasignal.h */
-CLASSKEYS(std::bitset<50ul>); // LuaSignal::LAST_SIGNAL
+CLASSKEYS(std::bitset<53ul>); // LuaSignal::LAST_SIGNAL
 
 CLASSKEYS(void);
 CLASSKEYS(float);
@@ -283,6 +286,8 @@ CLASSKEYS(ARDOUR::AudioEngine);
 CLASSKEYS(ARDOUR::BufferSet);
 CLASSKEYS(ARDOUR::ChanCount);
 CLASSKEYS(ARDOUR::ChanMapping);
+CLASSKEYS(ARDOUR::ControlProtocolInfo);
+CLASSKEYS(ARDOUR::ControlProtocolManager);
 CLASSKEYS(ARDOUR::CoreSelection);
 CLASSKEYS(ARDOUR::DSP::DspShm);
 CLASSKEYS(ARDOUR::DataType);
@@ -305,6 +310,7 @@ CLASSKEYS(ARDOUR::PortEngine);
 CLASSKEYS(ARDOUR::PortManager);
 CLASSKEYS(ARDOUR::PresentationInfo);
 CLASSKEYS(ARDOUR::RCConfiguration);
+CLASSKEYS(ARDOUR::RouteProcessorChange);
 CLASSKEYS(ARDOUR::Session);
 CLASSKEYS(ARDOUR::SessionConfiguration);
 CLASSKEYS(ARDOUR::SimpleExport);
@@ -330,6 +336,7 @@ CLASSKEYS(Evoral::ControlEvent);
 
 CLASSKEYS(std::list<Evoral::ControlEvent*>);
 CLASSKEYS(std::list<ARDOUR::TimelineRange>);
+CLASSKEYS(std::list<ARDOUR::ControlProtocolInfo>);
 
 CLASSKEYS(std::vector<Evoral::Parameter>);
 CLASSKEYS(std::vector<ARDOUR::Plugin::PresetRecord>);
@@ -363,6 +370,7 @@ CLASSKEYS(std::shared_ptr<ARDOUR::MidiRegion>);
 CLASSKEYS(std::shared_ptr<ARDOUR::MidiSource>);
 CLASSKEYS(std::shared_ptr<ARDOUR::PluginInfo>);
 CLASSKEYS(std::shared_ptr<ARDOUR::PluginInsert>);
+CLASSKEYS(std::shared_ptr<ARDOUR::Port>);
 CLASSKEYS(std::shared_ptr<ARDOUR::RegionFxPlugin>);
 CLASSKEYS(std::shared_ptr<ARDOUR::Route>);
 CLASSKEYS(std::shared_ptr<ARDOUR::RouteGroup>);
@@ -382,6 +390,7 @@ CLASSKEYS(std::shared_ptr<Evoral::PatchChange<Temporal::Beats> >);
 CLASSKEYS(std::shared_ptr<Evoral::Sequence<Temporal::Beats> >);
 
 CLASSKEYS(std::weak_ptr<ARDOUR::Bundle>);
+CLASSKEYS(std::weak_ptr<ARDOUR::Port>);
 CLASSKEYS(std::weak_ptr<ARDOUR::Route>);
 CLASSKEYS(std::weak_ptr<ARDOUR::Track>);
 CLASSKEYS(std::weak_ptr<ARDOUR::VCA>);
@@ -507,6 +516,12 @@ LuaBindings::common (lua_State* L)
 
 		.addFunction ("open_uri", (bool (*) (const std::string&))&PBD::open_uri)
 		.addFunction ("open_uri", &PBD::open_folder)
+
+		.addFunction ("equivalent_paths", &PBD::equivalent_paths)
+		.addFunction ("exists_and_writable", &PBD::exists_and_writable)
+		.addFunction ("clear_directory", &PBD::clear_directory)
+		.addFunction ("remove_directory", &PBD::remove_directory)
+		.addFunction ("tmp_writable_directory", &PBD::tmp_writable_directory)
 
 		.beginClass <PBD::ID> ("ID")
 		.addConstructor <void (*) (std::string)> ()
@@ -1448,8 +1463,13 @@ LuaBindings::common (lua_State* L)
 		.addFunction ("is_private_route", &Stripable::is_private_route)
 		.addFunction ("is_master", &Stripable::is_master)
 		.addFunction ("is_monitor", &Stripable::is_monitor)
+		.addFunction ("is_foldbackbus", &Stripable::is_foldbackbus)
 		.addFunction ("is_surround_master", &Stripable::is_surround_master)
+		.addFunction ("is_main_bus", &Stripable::is_main_bus)
+		.addFunction ("is_singleton", &Stripable::is_singleton)
+		.addFunction ("is_transient", &Stripable::is_transient)
 		.addFunction ("is_hidden", &Stripable::is_hidden)
+		.addFunction ("recordable", &Stripable::recordable)
 		.addFunction ("is_selected", &Stripable::is_selected)
 		.addFunction ("gain_control", &Stripable::gain_control)
 		.addFunction ("solo_control", &Stripable::solo_control)
@@ -1683,6 +1703,7 @@ LuaBindings::common (lua_State* L)
 		.addFunction ("sync_marked", &Region::sync_marked)
 		.addFunction ("external", &Region::external)
 		.addFunction ("import", &Region::import)
+		.addFunction ("transient", &Region::transient)
 		.addFunction ("covers", (bool (Region::*)(Temporal::timepos_t const &) const) &Region::covers)
 		.addFunction ("at_natural_position", &Region::at_natural_position)
 		.addFunction ("is_compound", &Region::is_compound)
@@ -1773,6 +1794,7 @@ LuaBindings::common (lua_State* L)
 		.addFunction ("timeline_position", &Source::natural_position) /* duplicate */
 		.addFunction ("use_count", &Source::use_count)
 		.addFunction ("used", &Source::used)
+		.addFunction ("transient", &Source::transient)
 		.addFunction ("ancestor_name", &Source::ancestor_name)
 		.addFunction ("captured_xruns", &Source::captured_xruns)
 		.endClass ()
@@ -2607,12 +2629,30 @@ LuaBindings::common (lua_State* L)
 		.addConst ("ForceChannel", ARDOUR::ChannelMode(ForceChannel))
 		.endNamespace ()
 
+		.beginNamespace ("ColorMode")
+		.addConst ("MeterColors", ARDOUR::ColorMode(MeterColors))
+		.addConst ("ChannelColors,", ARDOUR::ColorMode(ChannelColors))
+		.addConst ("TrackColor", ARDOUR::ColorMode(TrackColor))
+		.addConst ("PitchColors", ARDOUR::ColorMode(PitchColors))
+		.endNamespace ()
+
 		.beginNamespace ("PortFlags")
 		.addConst ("IsInput", ARDOUR::PortFlags(IsInput))
 		.addConst ("IsOutput", ARDOUR::PortFlags(IsOutput))
 		.addConst ("IsPhysical", ARDOUR::PortFlags(IsPhysical))
 		.addConst ("CanMonitor", ARDOUR::PortFlags(CanMonitor))
 		.addConst ("IsTerminal", ARDOUR::PortFlags(IsTerminal))
+		.endNamespace ()
+
+		.beginNamespace ("RouteProcessorChange")
+		.addConst ("NoProcessorChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::NoProcessorChange))
+		.addConst ("MeterPointChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::MeterPointChange))
+		.addConst ("RealTimeChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::RealTimeChange))
+		.addConst ("GeneralChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::GeneralChange))
+		.addConst ("SendReturnChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::SendReturnChange))
+		.addConst ("CustomPinChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::CustomPinChange))
+		.addConst ("ParameterNameChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::ParameterNameChange))
+		.addConst ("PortNameChange", ARDOUR::RouteProcessorChange::Type(RouteProcessorChange::PortNameChange))
 		.endNamespace ()
 
 		.beginNamespace ("MidiPortFlags")
@@ -2728,6 +2768,21 @@ LuaBindings::common (lua_State* L)
 		.addConst ("Gate_KeyFilterFreq", ARDOUR::WellKnownCtrl(Gate_KeyFilterFreq))
 		.addConst ("Gate_Lookahead", ARDOUR::WellKnownCtrl(Gate_Lookahead))
 		.addConst ("Gate_FastAttack", ARDOUR::WellKnownCtrl(Gate_FastAttack))
+		.addConst ("DeEss_Enable", ARDOUR::WellKnownCtrl(DeEss_Enable))
+		.addConst ("DeEss_HiShelf", ARDOUR::WellKnownCtrl(DeEss_HiShelf))
+		.addConst ("DeEss_Threshold", ARDOUR::WellKnownCtrl(DeEss_Threshold))
+		.addConst ("DeEss_Attack", ARDOUR::WellKnownCtrl(DeEss_Attack))
+		.addConst ("DeEss_EssDepth", ARDOUR::WellKnownCtrl(DeEss_EssDepth))
+		.addConst ("DeEss_EssFreq", ARDOUR::WellKnownCtrl(DeEss_EssFreq))
+		.addConst ("DeEss_EssSolo", ARDOUR::WellKnownCtrl(DeEss_EssSolo))
+		.addConst ("DeEss_HiDepth", ARDOUR::WellKnownCtrl(DeEss_HiDepth))
+		.addConst ("DeEss_HiFreq", ARDOUR::WellKnownCtrl(DeEss_HiFreq))
+		.addConst ("DeEss_HiSolo", ARDOUR::WellKnownCtrl(DeEss_HiSolo))
+		.addConst ("Denoise_Enable", ARDOUR::WellKnownCtrl(Denoise_Enable))
+		.addConst ("Denoise_Threshold", ARDOUR::WellKnownCtrl(Denoise_Threshold))
+		.addConst ("Denoise_DepthLow", ARDOUR::WellKnownCtrl(Denoise_DepthLow))
+		.addConst ("Denoise_DepthHigh", ARDOUR::WellKnownCtrl(Denoise_DepthHigh))
+		.addConst ("Denoise_Makeup", ARDOUR::WellKnownCtrl(Denoise_Makeup))
 		.addConst ("Master_Limiter_Enable", ARDOUR::WellKnownCtrl(Master_Limiter_Enable))
 		.endNamespace ()
 
@@ -2741,6 +2796,12 @@ LuaBindings::common (lua_State* L)
 		.addConst ("Comp_Redux", ARDOUR::WellKnownData(Comp_Redux))
 		.addConst ("Gate_Meter", ARDOUR::WellKnownData(Gate_Meter))
 		.addConst ("Gate_Redux", ARDOUR::WellKnownData(Gate_Redux))
+		.addConst ("DeEss_Meter", ARDOUR::WellKnownData(DeEss_Meter))
+		.addConst ("DeEss_EssRedux", ARDOUR::WellKnownData(DeEss_EssRedux))
+		.addConst ("DeEss_HiRedux", ARDOUR::WellKnownData(DeEss_HiRedux))
+		.addConst ("Denoise_Meter", ARDOUR::WellKnownData(Denoise_Meter))
+		.addConst ("Denoise_ReduxLo", ARDOUR::WellKnownData(Denoise_ReduxLo))
+		.addConst ("Denoise_ReduxHi", ARDOUR::WellKnownData(Denoise_ReduxHi))
 		.endNamespace ()
 
 		.beginNamespace ("SampleFormat")
@@ -2892,12 +2953,6 @@ LuaBindings::common (lua_State* L)
 		.addConst ("InhibitAlways", ARDOUR::ScreenSaverMode(InhibitAlways))
 		.endNamespace ()
 
-		.beginNamespace ("AppleNSGLViewMode")
-		.addConst ("NSGLHiRes", ARDOUR::AppleNSGLViewMode(NSGLHiRes))
-		.addConst ("NSGLLoRes", ARDOUR::AppleNSGLViewMode(NSGLLoRes))
-		.addConst ("NSGLDisable", ARDOUR::AppleNSGLViewMode(NSGLDisable))
-		.endNamespace ()
-
 		.beginNamespace ("PluginGUIBehavior")
 		.addConst ("PluginGUIHide", ARDOUR::PluginGUIBehavior(PluginGUIHide))
 		.addConst ("PluginGUIDestroyAny", ARDOUR::PluginGUIBehavior(PluginGUIDestroyAny))
@@ -2951,6 +3006,7 @@ LuaBindings::common (lua_State* L)
 		.addConst ("MTC", ARDOUR::SyncSource(MTC))
 		.addConst ("MIDIClock", ARDOUR::SyncSource(MIDIClock))
 		.addConst ("LTC", ARDOUR::SyncSource(LTC))
+		.addConst ("WallClock", ARDOUR::SyncSource(WallClock))
 		.endNamespace ()
 
 		.beginNamespace ("TracksAutoNamingRule")
@@ -2971,6 +3027,7 @@ LuaBindings::common (lua_State* L)
 		.beginNamespace ("ARDOUR")
 		.addFunction ("user_config_directory", &ARDOUR::user_config_directory)
 		.addFunction ("user_cache_directory", &ARDOUR::user_cache_directory)
+		.addFunction ("inflate_demo_session", &ARDOUR::inflate_demo_session)
 		.endNamespace (); // end ARDOUR
 
 	luabridge::getGlobalNamespace (L)
@@ -3067,6 +3124,23 @@ LuaBindings::common (lua_State* L)
 		.addFunction ("vcas", &VCAManager::vcas)
 		.addFunction ("n_vcas", &VCAManager::n_vcas)
 		.endClass()
+
+
+		.beginClass <ControlProtocolInfo> ("ControlProtocolInfo")
+		.addData ("name", &ControlProtocolInfo::name)
+		.addFunction ("active", &ControlProtocolInfo::active)
+		.endClass()
+
+		.beginConstStdList <ControlProtocolInfo*> ("ControlProtocolInfoList")
+		.endClass ()
+
+		.beginClass <ControlProtocolManager> ("ControlProtocolManager")
+		.addStaticFunction ("manager", &ControlProtocolManager::instance)
+		.addFunction ("control_protocol_infos", &ControlProtocolManager::control_protocol_infos)
+		.addFunction ("activate", &ControlProtocolManager::activate)
+		.addFunction ("deactivate", &ControlProtocolManager::deactivate)
+		.endClass()
+
 
 		.deriveClass <RCConfiguration, PBD::Configuration> ("RCConfiguration")
 #undef  CONFIG_VARIABLE
@@ -3213,6 +3287,7 @@ LuaBindings::common (lua_State* L)
 		.addFunction ("worst_latency_preroll_buffer_size_ceil", &Session::worst_latency_preroll_buffer_size_ceil)
 		.addFunction ("cfg", &Session::cfg)
 		.addFunction ("route_groups", &Session::route_groups)
+		.addFunction ("route_group_by_name", &Session::route_group_by_name)
 		.addFunction ("session_range_is_free", &Session::session_range_is_free)
 		.addFunction ("set_session_range_is_free", &Session::set_session_range_is_free)
 		.addFunction ("set_session_extents", &Session::set_session_extents)

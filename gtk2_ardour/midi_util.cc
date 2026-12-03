@@ -67,7 +67,6 @@ build_controller_menu (Gtk::Menu& menu, InstrumentInfo const & instrument_info, 
 		using namespace MIDI::Name;
 
 		unsigned n_items  = 0;
-		unsigned n_groups = 0;
 
 		/* keep track of CC numbers that are added */
 		uint16_t ctl_start = 1;
@@ -85,7 +84,9 @@ build_controller_menu (Gtk::Menu& menu, InstrumentInfo const & instrument_info, 
 		for (MasterDeviceNames::ControlNameLists::const_iterator l = ctllist.begin(); l != ctllist.end(); ++l) {
 
 			uint16_t channels  = instrument_info.channels_for_control_list (l->first);
+			channels = channels & channel_mask;
 			bool multi_channel = (0 != (channels & (channels - 1)));
+
 
 			std::shared_ptr<ControlNameList> name_list = l->second;
 			Menu* ctl_menu = nullptr;
@@ -137,7 +138,6 @@ build_controller_menu (Gtk::Menu& menu, InstrumentInfo const & instrument_info, 
 									ctl_start, ctl_end), *ctl_menu));
 					ctl_menu = nullptr;
 					n_items  = 0;
-					++n_groups;
 				}
 			}
 		}

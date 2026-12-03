@@ -67,8 +67,6 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 	Temporal::timecnt_t get_nudge_distance (Temporal::timepos_t const & pos, Temporal::timecnt_t& next) const;
 	std::list<SelectableOwner*> selectable_owners() { return std::list<SelectableOwner*>(); }
 
-	void instant_save();
-
 	void begin_selection_op_history ();
 	void begin_reversible_selection_op (std::string cmd_name);
 	void commit_reversible_selection_op ();
@@ -96,7 +94,6 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 	virtual void set_samples_per_pixel (samplecnt_t);
 	void reposition_and_zoom (samplepos_t, double);
 
-	void set_mouse_mode (Editing::MouseMode, bool force = false);
 	/** Step the mouse mode onto the next or previous one.
 	 * @param next true to move to the next, otherwise move to the previous
 	 */
@@ -118,6 +115,7 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 	void catch_pending_show_region ();
 
 	std::pair<Temporal::timepos_t,Temporal::timepos_t> max_zoom_extent() const;
+	std::pair<Temporal::timepos_t,Temporal::timepos_t> get_context_extent() const;
 
 	void full_zoom_clicked();
 	void zoom_to_show (std::pair<Temporal::timepos_t,Temporal::timepos_t> const &);
@@ -125,9 +123,13 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 	bool ruler_event (GdkEvent*);
 
 	virtual void set_show_source (bool);
+	virtual void add_region (std::shared_ptr<ARDOUR::Region>, std::shared_ptr<ARDOUR::Track>) {}
+	virtual void remove_regions() {}
 	virtual void set_region (std::shared_ptr<ARDOUR::Region>);
 	virtual void set_track (std::shared_ptr<ARDOUR::Track>);
 	virtual void set_trigger (ARDOUR::TriggerReference&);
+
+	virtual void set_inspector_visibility (bool) {}
 
 	virtual void maybe_update () = 0;
 
@@ -142,15 +144,25 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 	virtual void shift_contents (Temporal::timepos_t const &, bool model_too) {}
 	virtual Temporal::timepos_t source_to_timeline (Temporal::timepos_t const & source_pos) const { return source_pos; }
 
+	void set_horizontal_position (double);
+
+	void set_overlay_text (std::string const &);
+	void hide_overlay_text ();
+	void show_overlay_text ();
+
+	void set_ruler_shift (samplecnt_t);
+
   protected:
 	ArdourCanvas::GtkCanvasViewport _canvas_viewport;
 	ArdourCanvas::GtkCanvas& _canvas;
+	ArdourCanvas::Text* overlay_text;
 	ARDOUR::TriggerReference ref;
 	std::shared_ptr<ARDOUR::Region> _region;
 	std::shared_ptr<ARDOUR::Track>  _track;
 	bool with_transport_controls;
 	bool show_source;
 	ArdourWidgets::EventBoxExt _contents;
+	Gtk::HBox                  _hpacker;
 	Gtk::VBox                  _toolbox;
 	Gtk::HBox                   button_bar;
 	Gtk::HScrollbar*           _canvas_hscrollbar;
@@ -248,13 +260,13 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 
 	virtual void manage_possible_header (Gtk::Allocation&) {}
 
-	sigc::connection count_in_connection;
+	PBD::ScopedConnection count_in_connection;
 	Temporal::Beats count_in_to;
 
-	void count_in (Temporal::timepos_t, unsigned int);
+	void count_in (Temporal::Beats);
 	void maybe_set_count_in ();
-	virtual void show_count_in (std::string const &) = 0;
-	virtual void hide_count_in () = 0;
+	void show_count_in (std::string const &);
+	void hide_count_in ();
 
 	void data_captured (samplecnt_t);
 	virtual bool idle_data_captured () = 0;
@@ -265,8 +277,7 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 	virtual void unset_region ();
 	virtual void unset_trigger ();
 
-	RegionUISettings region_ui_settings;
-	void maybe_set_from_rsu ();
+	bool maybe_set_from_rsu (PBD::ID const &);
 	virtual void set_from_rsu (RegionUISettings&);
 
 	void metric_get_bbt (std::vector<ArdourCanvas::Ruler::Mark>&, samplepos_t, samplepos_t, gint);
@@ -277,4 +288,11 @@ class CueEditor : public EditingContext, public PBD::HistoryOwner
 
 	virtual void region_prop_change (PBD::PropertyChange const & what_changed) {}
 	virtual void trigger_prop_change (PBD::PropertyChange const & what_changed) {}
+
+	void initialize_region_ui_settings (RegionUISettings&);
+	void add_region_ui_settings (PBD::ID const &, RegionUISettings&);
+
+	samplecnt_t ruler_shift;
+
+	virtual bool canvas_scroll_event (GdkEventScroll*);
 };

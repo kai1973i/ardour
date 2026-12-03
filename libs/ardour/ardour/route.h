@@ -60,6 +60,7 @@
 #include "ardour/graphnode.h"
 #include "ardour/automatable.h"
 #include "ardour/unknown_processor.h"
+#include "ardour/scale_provider.h"
 #include "ardour/soloable.h"
 #include "ardour/solo_control.h"
 #include "ardour/solo_safe_control.h"
@@ -106,7 +107,8 @@ class LIBARDOUR_API Route : public Stripable,
                             public Soloable,
                             public Muteable,
                             public Monitorable,
-                            public RouteGroupMember
+                            public RouteGroupMember,
+                            public ScaleProvider
 {
 public:
 
@@ -123,6 +125,8 @@ public:
 		*/
 		return _default_type;
 	}
+
+	uint32_t color () const;
 
 	std::shared_ptr<IO> input() const { return _input; }
 	std::shared_ptr<IO> output() const { return _output; }
@@ -709,11 +713,16 @@ protected:
 
 	bool is_internal_processor (std::shared_ptr<Processor>) const;
 
+	bool set_name_sequence (std::string const&);
+
 	std::shared_ptr<Processor> the_instrument_unlocked() const;
 
 	SlavableAutomationControlList slavables () const;
 
 	virtual void input_change_handler (IOChange);
+	virtual void reorder_triggerbox_for_recording () {}
+
+	PBD::ScopedConnection tbr_connection;
 
 private:
 	/* no copy construction */

@@ -814,8 +814,6 @@ icon_transport_auto_return (cairo_t* cr, const int width, const int height, cons
 static void
 icon_transport_follow_playhead (cairo_t* cr, const int width, const int height, const uint32_t fg_color)
 {
-	static const double degrees = M_PI / 180.0;
-
 	double linew = std::max(1, std::min(width, height) / 16);
 	cairo_set_line_width(cr,linew);
 
@@ -861,8 +859,6 @@ icon_transport_follow_playhead (cairo_t* cr, const int width, const int height, 
 static void
 icon_transport_follow_edits (cairo_t* cr, const int width, const int height, const uint32_t fg_color)
 {
-	static const double degrees = M_PI / 180.0;
-
 	double linew = std::max(1, std::min(width, height) / 16);
 	cairo_set_line_width(cr,linew);
 
@@ -1160,6 +1156,39 @@ icon_nudge_right (cairo_t* cr, const int width, const int height, const uint32_t
 	VECTORICONSTROKEOUTLINE (.5 + DEFAULT_LINE_WIDTH, fg_color);
 }
 
+/** tiny "<" */
+static void
+icon_arrow_left (cairo_t* cr, const int width, const int height, const uint32_t fg_color)
+{
+	const double x  = width * .5;
+	const double y  = height * .5;
+	const double wh = std::min (x, y);
+
+  const double tri_x = .15 * wh;
+  const double tri_y = .3 * wh;
+
+	cairo_move_to (cr, x + tri_x, y - tri_y);
+	cairo_line_to (cr, x - tri_x, y);
+	cairo_line_to (cr, x + tri_x, y + tri_y);
+	VECTORICONSTROKEOUTLINE (.5 + DEFAULT_LINE_WIDTH, fg_color);
+}
+
+/** tiny ">" */
+static void
+icon_arrow_right (cairo_t* cr, const int width, const int height, const uint32_t fg_color)
+{
+	const double x  = width * .5;
+	const double y  = height * .5;
+	const double wh = std::min (x, y);
+
+  const double tri_x = .15 * wh;
+  const double tri_y = .3 * wh;
+
+	cairo_move_to (cr, x - tri_x, y - tri_y);
+	cairo_line_to (cr, x + tri_x, y);
+	cairo_line_to (cr, x - tri_x, y + tri_y);
+	VECTORICONSTROKEOUTLINE (.5 + DEFAULT_LINE_WIDTH, fg_color);
+}
 static void
 icon_plus_sign (cairo_t* cr, const int width, const int height, const uint32_t fg_color)
 {
@@ -2133,9 +2162,9 @@ ArdourWidgets::ArdourIcon::render (cairo_t*                                   cr
 			icon_show_eye (cr, width, height, fg_color);
 			break;
 		case TransportStart:
-			/* fallthrough */
+			[[fallthrough]];
 		case TransportEnd:
-			/* fallthrough */
+			[[fallthrough]];
 		case TransportRange:
 			icon_transport_ck (cr, icon, width, height, fg_color);
 			break;
@@ -2172,10 +2201,16 @@ ArdourWidgets::ArdourIcon::render (cairo_t*                                   cr
 		case NudgeRight:
 			icon_nudge_right (cr, width, height, fg_color);
 			break;
+		case ArrowLeft:
+			icon_arrow_left (cr, width, height, fg_color);
+			break;
+		case ArrowRight:
+			icon_arrow_right (cr, width, height, fg_color);
+			break;
 		case ZoomIn:
-			/* fallthrough */
+			[[fallthrough]];
 		case ZoomOut:
-			/* fallthrough */
+			[[fallthrough]];
 		case ZoomFull:
 			icon_zoom (cr, icon, width, height, fg_color);
 			break;

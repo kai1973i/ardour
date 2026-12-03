@@ -211,7 +211,7 @@ protected:
 	void reset_processor_automation_curves ();
 
 	void take_name_changed (void *src);
-	void route_property_changed (const PBD::PropertyChange&);
+	virtual void route_property_changed (const PBD::PropertyChange&);
 	void route_active_changed ();
 	bool name_entry_changed (std::string const&);
 
@@ -280,6 +280,7 @@ protected:
 
 	bool _ignore_set_layer_display;
 	void layer_display_menu_change (Gtk::MenuItem* item);
+	void edit_scale ();
 
 protected:
 	void update_pan_track_visibility ();

@@ -19,6 +19,8 @@
  */
 
 #include <algorithm>
+#include <sstream>
+
 #include <boost/algorithm/string.hpp>
 
 #include "pbd/control_math.h"
@@ -56,10 +58,10 @@ ParameterDescriptor::ParameterDescriptor(const Evoral::Parameter& parameter)
 
 	switch((AutomationType)parameter.type()) {
 	case BusSendLevel:
-		/* fallthrough */
+		[[fallthrough]];
 	case InsertReturnLevel:
 		inline_ctrl = true;
-		/* fallthrough */
+		[[fallthrough]];
 	case GainAutomation:
 		upper  = Config->get_max_gain();
 		normal = 1.0f;
@@ -70,7 +72,7 @@ ParameterDescriptor::ParameterDescriptor(const Evoral::Parameter& parameter)
 		toggled = true;
 		break;
 	case SurroundSendLevel:
-		/* fallthrough */
+		[[fallthrough]];
 	case TrimAutomation:
 		upper  = 10; // +20dB
 		lower  = .1; // -20dB
@@ -123,10 +125,10 @@ ParameterDescriptor::ParameterDescriptor(const Evoral::Parameter& parameter)
 		upper  = 3.0f;
 		normal = 0.0f;
 		scale_points = std::shared_ptr<ScalePoints>(new ScalePoints());
-		scale_points->insert (std::make_pair (_("Mid"), 0));
-		scale_points->insert (std::make_pair (_("Off"), 1));
-		scale_points->insert (std::make_pair (_("Near"), 2));
-		scale_points->insert (std::make_pair (_("Far"), 3));
+		scale_points->insert (std::make_pair (_("Mid"), 0.f));
+		scale_points->insert (std::make_pair (_("Off"), 1.f));
+		scale_points->insert (std::make_pair (_("Near"), 2.f));
+		scale_points->insert (std::make_pair (_("Far"), 3.f));
 		break;
 	case PanSurroundZones:
 		enumeration = true;
@@ -134,12 +136,12 @@ ParameterDescriptor::ParameterDescriptor(const Evoral::Parameter& parameter)
 		upper  = 5.0f;
 		normal = 0.0f;
 		scale_points = std::shared_ptr<ScalePoints>(new ScalePoints());
-		scale_points->insert (std::make_pair (_("All"), 0));
-		scale_points->insert (std::make_pair (_("No Back"), 1));
-		scale_points->insert (std::make_pair (_("No Sides"), 2));
-		scale_points->insert (std::make_pair (_("Center Back"), 3));
-		scale_points->insert (std::make_pair (_("Screen Only"), 4));
-		scale_points->insert (std::make_pair (_("Surround Only"), 5));
+		scale_points->insert (std::make_pair (_("All"), 0.f));
+		scale_points->insert (std::make_pair (_("No Back"), 1.f));
+		scale_points->insert (std::make_pair (_("No Sides"), 2.f));
+		scale_points->insert (std::make_pair (_("Center Back"), 3.f));
+		scale_points->insert (std::make_pair (_("Screen Only"), 4.f));
+		scale_points->insert (std::make_pair (_("Surround Only"), 5.f));
 		break;
 	case PanSurroundElevationEnable:
 		upper  = 1.0f;
@@ -203,8 +205,8 @@ ParameterDescriptor::ParameterDescriptor(const Evoral::Parameter& parameter)
 	case PhaseAutomation:
 		toggled = true;
 		scale_points = std::shared_ptr<ScalePoints>(new ScalePoints());
-		scale_points->insert (std::make_pair (_("Normal"), 0));
-		scale_points->insert (std::make_pair (_("Invert"), 1));
+		scale_points->insert (std::make_pair (_("Normal"), 0.f));
+		scale_points->insert (std::make_pair (_("Invert"), 1.f));
 		break;
 	case MonitoringAutomation:
 		enumeration = true;
@@ -212,9 +214,9 @@ ParameterDescriptor::ParameterDescriptor(const Evoral::Parameter& parameter)
 		lower = MonitorAuto;
 		upper = MonitorCue;
 		scale_points = std::shared_ptr<ScalePoints>(new ScalePoints());
-		scale_points->insert (std::make_pair (_("Auto"), MonitorAuto));
-		scale_points->insert (std::make_pair (_("Input"), MonitorInput));
-		scale_points->insert (std::make_pair (_("Disk"), MonitorDisk));
+		scale_points->insert (std::make_pair (_("Auto"), static_cast<float>(MonitorAuto)));
+		scale_points->insert (std::make_pair (_("Input"), static_cast<float>(MonitorInput)));
+		scale_points->insert (std::make_pair (_("Disk"), static_cast<float>(MonitorDisk)));
 		break;
 	case SoloIsolateAutomation:
 	case SoloSafeAutomation:
@@ -331,16 +333,20 @@ ParameterDescriptor::update_steps()
 }
 
 std::string
-ParameterDescriptor::midi_note_name (const uint8_t b, bool translate)
+ParameterDescriptor::midi_note_name (const uint8_t b, bool translate, bool with_octave, bool with_enharmonics)
 {
-	char buf[16];
 	if (b > 127) {
+		char buf[16];
 		snprintf(buf, sizeof(buf), "%d", b);
 		return buf;
 	}
 
 	static const char* en_notes[] = {
 		"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+	};
+
+	static const char* en_enharmonics[] = {
+		"", "Db", "", "Eb", "", "", "Gb", "", "Ab", "", "Bb", ""
 	};
 
 	static const char* notes[] = {
@@ -355,14 +361,36 @@ ParameterDescriptor::midi_note_name (const uint8_t b, bool translate)
 		S_("Note|G#"),
 		S_("Note|A"),
 		S_("Note|A#"),
-		S_("Note|B")
+		S_("Note|B"),
+	};
+	static const char * enharmonics[] = {
+		"",
+		S_("Note|Db"), "",
+		S_("Note|Eb"), "", "",
+		S_("Note|Gb"), "",
+		S_("Note|Ab"), "",
+		S_("Note|Bb"), ""
 	};
 
+
 	/* MIDI note 0 is in octave -1 (in scientific pitch notation) */
-	const int octave = b / 12 - 1;
 	const size_t p = b % 12;
-	snprintf (buf, sizeof (buf), "%s%d", translate ? notes[p] : en_notes[p], octave);
-	return buf;
+	std::stringstream ss;
+
+	ss << (translate ? notes[p] : en_notes[p]);
+	if (with_enharmonics) {
+		char const * enh = (translate ? enharmonics[p] : en_enharmonics[p]);
+		if (enh[0]) {
+			ss << '/' << enh;
+		}
+	}
+
+	if (with_octave) {
+		const int octave = b / 12 - 1;
+		ss << octave;
+	}
+
+	return ss.str();
 }
 
 std::string
@@ -402,18 +430,18 @@ ParameterDescriptor::to_interface (float val, bool rotary) const
 	val = std::min (upper, std::max (lower, val));
 	switch(type) {
 		case GainAutomation:
-			/* fallthrough */
+			[[fallthrough]];
 		case BusSendLevel:
-			/* fallthrough */
+			[[fallthrough]];
 		case InsertReturnLevel:
-			/* fallthrough */
+			[[fallthrough]];
 		case EnvelopeAutomation:
 			val = gain_to_slider_position_with_max (val, upper);
 			break;
 		case SurroundSendLevel:
-			/* fallthrough */
+			[[fallthrough]];
 		case TrimAutomation:
-			/* fallthrough */
+			[[fallthrough]];
 		case MainOutVolume:
 			{
 				const float lower_db = accurate_coefficient_to_dB (lower);

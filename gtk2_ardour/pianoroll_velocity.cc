@@ -25,9 +25,17 @@
 #include "ui_config.h"
 
 PianorollVelocityDisplay::PianorollVelocityDisplay (EditingContext& ec, MidiViewBackground& background, MidiView& mv, ArdourCanvas::Rectangle& base_rect, Gtkmm2ext::Color oc)
-	: VelocityDisplay (ec, background, mv, base_rect, *(_note_group = new ArdourCanvas::Container (&base_rect)), events, oc)
+	: VelocityDisplay (ec, background, mv, base_rect, events, oc)
 {
-	CANVAS_DEBUG_NAME (_note_group, "cue velocity lolli container");
+}
+
+PianorollVelocityDisplay::~PianorollVelocityDisplay()
+{
+	for (auto & ev : events) {
+		delete ev.second;
+	}
+	events.clear ();
+	_optimization_iterator = events.end();
 }
 
 void
@@ -39,7 +47,7 @@ PianorollVelocityDisplay::set_height (double h)
 void
 PianorollVelocityDisplay::set_colors ()
 {
-	base.set_fill_color (UIConfiguration::instance().color_mod ("ghost track base", "ghost track midi fill"));
+	/* don't set base colors & outline here, Pianoroll::AutomationLane handles that part */
 
 	for (auto & gev : events) {
 		gev.second->item->set_fill_color (gev.second->event->base_color());
