@@ -21,6 +21,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Fetch upstream version tags
+        run: git fetch --tags https://github.com/Ardour/ardour.git
+
       - name: Install MSYS2
         uses: msys2/setup-msys2@v2
         with:
