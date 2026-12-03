@@ -99,6 +99,14 @@ export CPPFLAGS="${CPPFLAGS:-} -I$WIN_STACK_PREFIX/include"
 # cross file, cmake on its linker command line (both set by stack-build.sh).
 RUNTIME_LINK_FLAGS="-static-libgcc -static-libstdc++"
 export RUNTIME_LINK_FLAGS
+# A C++ shared library linked with -static-libgcc exports the unwind helpers it
+# pulled from libgcc_eh.a, so the next C++ DLL that links libgcc statically sees
+# two definitions of _Unwind_Resume and refuses to link. That is what stopped
+# glibmm after libsigc++ was built. The duplicated unwind code is identical and
+# lives inside each DLL, so allow the duplicate for DLL links; executables keep
+# the strict flags.
+RUNTIME_DLL_LINK_FLAGS="$RUNTIME_LINK_FLAGS -Wl,--allow-multiple-definition"
+export RUNTIME_DLL_LINK_FLAGS
 export LDFLAGS="${LDFLAGS:-} -L$WIN_STACK_PREFIX/lib $RUNTIME_LINK_FLAGS"
 
 # ---------------------------------------------------------------------------

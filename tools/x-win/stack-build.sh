@@ -306,8 +306,8 @@ pkg_config_libdir = '$WIN_STACK_PREFIX/lib/pkgconfig:$WIN_STACK_PREFIX/share/pkg
 # the toolchain has no libgcc/libstdc++ runtime DLLs, see cross-env.sh
 c_args = ['-I$WIN_STACK_PREFIX/include']
 cpp_args = ['-I$WIN_STACK_PREFIX/include']
-c_link_args = ['-static-libgcc', '-static-libstdc++', '-L$WIN_STACK_PREFIX/lib']
-cpp_link_args = ['-static-libgcc', '-static-libstdc++', '-L$WIN_STACK_PREFIX/lib']
+c_link_args = ['-static-libgcc', '-static-libstdc++', '-Wl,--allow-multiple-definition', '-L$WIN_STACK_PREFIX/lib']
+cpp_link_args = ['-static-libgcc', '-static-libstdc++', '-Wl,--allow-multiple-definition', '-L$WIN_STACK_PREFIX/lib']
 
 [host_machine]
 system = 'windows'
@@ -369,8 +369,8 @@ build_cmake() {
 		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
 		-DCMAKE_INSTALL_PREFIX="$WIN_STACK_PREFIX" \
 		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_SHARED_LINKER_FLAGS="$RUNTIME_LINK_FLAGS" \
-		-DCMAKE_MODULE_LINKER_FLAGS="$RUNTIME_LINK_FLAGS" \
+		-DCMAKE_SHARED_LINKER_FLAGS="$RUNTIME_DLL_LINK_FLAGS" \
+		-DCMAKE_MODULE_LINKER_FLAGS="$RUNTIME_DLL_LINK_FLAGS" \
 		-DCMAKE_EXE_LINKER_FLAGS="$RUNTIME_LINK_FLAGS" \
 		"${EXTRA_ARGS[@]}"
 	cmake --build _crossbuild -j "$CROSS_JOBS"
