@@ -299,6 +299,11 @@ pkg-config = '$(command -v pkg-config || printf 'pkg-config')'
 needs_exe_wrapper = true
 pkg_config_libdir = '$WIN_STACK_PREFIX/lib/pkgconfig:$WIN_STACK_PREFIX/share/pkgconfig'
 
+[built-in options]
+# the toolchain has no libgcc/libstdc++ runtime DLLs, see cross-env.sh
+c_link_args = ['-static-libgcc', '-static-libstdc++']
+cpp_link_args = ['-static-libgcc', '-static-libstdc++']
+
 [host_machine]
 system = 'windows'
 cpu_family = 'x86_64'
@@ -358,6 +363,9 @@ build_cmake() {
 		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
 		-DCMAKE_INSTALL_PREFIX="$WIN_STACK_PREFIX" \
 		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_SHARED_LINKER_FLAGS="$RUNTIME_LINK_FLAGS" \
+		-DCMAKE_MODULE_LINKER_FLAGS="$RUNTIME_LINK_FLAGS" \
+		-DCMAKE_EXE_LINKER_FLAGS="$RUNTIME_LINK_FLAGS" \
 		"${EXTRA_ARGS[@]}"
 	cmake --build _crossbuild -j "$CROSS_JOBS"
 	cmake --install _crossbuild
@@ -420,6 +428,23 @@ build_vamp_sdk() {
 
 run_buildsystem() {
 	local name=$1 bs=$2 raw=$3
+
+	# gettext: the tools do not link here — gettext-tools/src/write-catalog.c
+	# calls close() and gnulib turns that into a link-time trap
+	# (close_used_without_requesting_gnulib_module_close); ac_cv_func_close
+	# does not change it. The target side only needs libintl from
+	# gettext-runtime, and target .exe tools cannot run on the build host
+	# anyway (B5), so build just that subdirectory.
+	if [ "$name" = gettext ]; then
+		split_args "$raw"
+		./configure --host="$CROSS_TRIPLET" \
+			--prefix="$WIN_STACK_PREFIX" \
+			--enable-shared --disable-static \
+			"${EXTRA_ARGS[@]}"
+		make -C gettext-runtime -j"$CROSS_JOBS"
+		make -C gettext-runtime install
+		return 0
+	fi
 
 	case "$bs" in
 		autotools) build_autotools "$raw" ;;

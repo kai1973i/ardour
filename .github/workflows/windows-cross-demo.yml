@@ -1,0 +1,146 @@
+name: Windows cross demo
+
+# Builds the demo application for Windows x86_64 on a Linux runner and then
+# really runs it under Wine.  This is the gate behind WINDOWS-CROSSBUILD.md,
+# "Running it on the build host": a green job means the stack links into a
+# program that renders through cairo, ticks on a glib timeout, writes its gio
+# report and exits 0 - not merely that the PE32+ file was produced.
+#
+# It is independent of .github/workflows/windows-build.yml (MSYS2/Windows);
+# that workflow is untouched (AGENTS.md B7).
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'tools/x-win/**'
+      - '.github/workflows/windows-cross-demo.yml'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'tools/x-win/**'
+      - '.github/workflows/windows-cross-demo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Everything the cross build writes stays inside the workspace, so the cache
+  # below has a small, predictable set of paths.
+  WIN_STACK_PREFIX: ${{ github.workspace }}/win-stack
+  WIN_STACK_HOST: ${{ github.workspace }}/win-stack-host
+  CROSS_SRC: ${{ github.workspace }}/win-src
+  CROSS_BUILD: ${{ github.workspace }}/win-build
+  CROSS_LOG: ${{ github.workspace }}/win-log
+  WINE_VERSION: '10.0'
+  # The libraries demo.exe needs; the full Ardour stack (M4) is not part of CI.
+  DEMO_STACK: zlib libffi pcre2 libiconv gettext glib libpng pixman cairo
+  DEMO_TICKS: '150'
+
+jobs:
+  scripts:
+    name: script checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: bash syntax and python syntax
+        run: |
+          bash -n tools/x-win/*.sh
+          python3 -m py_compile tools/x-win/check-options.py
+
+      - name: shellcheck (advisory)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends shellcheck
+          shellcheck -x tools/x-win/*.sh
+
+  demo:
+    name: cross build and Wine run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: host toolchain, X server and Wine dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config cmake ninja-build meson \
+            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
+            autoconf automake libtool bison flex gperf m4 gettext \
+            python3 python3-packaging yasm \
+            xvfb x11-xkb-utils x11-apps netpbm fonts-dejavu-core \
+            libxrandr2 libxrender1 libxinerama1 libxcursor1 libxi6 \
+            libxfixes3 libxcomposite1 libxdamage1 libxxf86vm1 \
+            libxkbcommon-x11-0 libxext6 libfreetype6 libfontconfig1
+
+      - name: cache sources and the built stack
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.CROSS_SRC }}
+            ${{ env.WIN_STACK_PREFIX }}
+            ${{ env.WIN_STACK_HOST }}
+          key: demo-stack-${{ runner.os }}-${{ hashFiles('tools/x-win/stack-build.sh', 'tools/x-win/cross-env.sh') }}
+
+      - name: build the stack the demo needs
+        run: |
+          . tools/x-win/cross-env.sh
+          tools/x-win/stack-build.sh --build $DEMO_STACK
+
+      - name: build demo.exe with its DLLs
+        run: tools/x-win/build-demo.sh
+
+      - name: PE32+ and import evidence
+        run: |
+          file win-build/demo/demo.exe
+          x86_64-w64-mingw32-objdump -p win-build/demo/demo.exe |
+            sed -n 's/^[[:space:]]*DLL Name: /import: /p'
+          ls -1 win-build/demo
+
+      - name: portable Wine
+        run: |
+          url="https://github.com/Kron4ek/Wine-Builds/releases/download/${WINE_VERSION}/wine-${WINE_VERSION}-amd64.tar.xz"
+          curl -fsSL -o /tmp/wine.tar.xz "$url"
+          mkdir -p "$HOME/wine-${WINE_VERSION}"
+          tar -xJf /tmp/wine.tar.xz -C "$HOME/wine-${WINE_VERSION}" --strip-components=1
+          echo "$HOME/wine-${WINE_VERSION}/bin" >>"$GITHUB_PATH"
+          {
+            echo "LD_LIBRARY_PATH=$HOME/wine-${WINE_VERSION}/lib/wine/x86_64-unix:$HOME/wine-${WINE_VERSION}/lib/wine/i386-unix"
+            echo "WINEPREFIX=$HOME/.wine-demo"
+          } >>"$GITHUB_ENV"
+          wine64 --version
+
+      - name: run demo.exe under Wine (gate)
+        run: |
+          DEMO_SCREENSHOT="$PWD/wine-demo.xwd" \
+            xvfb-run -a -s "-screen 0 1280x800x24" \
+            tools/x-win/verify-demo-run.sh win-build/demo "$DEMO_TICKS"
+
+      - name: screenshot to PNG
+        continue-on-error: true
+        run: |
+          if [ -f wine-demo.xwd ]; then
+            xwdtopnm wine-demo.xwd >wine-demo.pnm
+            pnmtopng wine-demo.pnm >wine-demo.png
+            ls -l wine-demo.png
+          fi
+
+      - name: upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-cross-demo
+          if-no-files-found: warn
+          path: |
+            win-build/demo/demo-stack.log
+            win-build/demo/demo.exe
+            win-build/demo/*.dll
+            wine-demo.png
+            wine-demo.xwd
+            ${{ env.CROSS_LOG }}

@@ -24,13 +24,15 @@ wandert nach `progress.md`. Details zu jedem Punkt in `PLAN.md`/`NOTES.md`.
 - [ ] Tags holen: `git fetch --tags https://github.com/Ardour/ardour.git`;
       `git describe HEAD` muss funktionieren.
 - [ ] `tools/x-win/cross-env.sh` ohne Warnungen laufen lassen.
-- [ ] Hello-World als PE32+ linken (`file`, `objdump -p` als Nachweis).
+- [x] Hello-World als PE32+ linken (`file`, `objdump -p` als Nachweis).
+- [x] Runtime-DLL-Lücke schließen: `libgcc`/`libstdc++` statisch linken
+      (`RUNTIME_LINK_FLAGS`), weil die Debian-Pakete die DLLs nicht mitliefern.
 
 ## Stack (M2–M4)
 
 - [ ] Basis: zlib, libffi, pcre2, libiconv, gettext, expat, libxml2.
 - [ ] Natives GLib (Host-Prefix) für `glib-compile-resources` etc. bauen.
-- [ ] glib/gio cross bauen; `gio-windows-2.0.pc` muss entstehen.
+- [x] glib/gio cross bauen; `gio-windows-2.0.pc` ist entstanden (2.80.4).
 - [ ] Grafik: libpng, libjpeg-turbo, freetype, harfbuzz, fribidi, fontconfig,
       pixman, cairo (win32), pango.
 - [ ] Bindings: libsigc++ 2, glibmm 2.4, cairomm 1.0, pangomm 1.4.
@@ -50,14 +52,25 @@ wandert nach `progress.md`. Details zu jedem Punkt in `PLAN.md`/`NOTES.md`.
 - [ ] Feature-Matrix anlegen, falls Optionen gestrichen werden müssen.
 - [ ] `./waf -j` vollständig bauen.
 - [ ] `./waf install DESTDIR=…` prüfen (Struktur `bin/ lib/ share/`).
-- [ ] DLL-Bündelung prüfen (`libstdc++-6`, `libgcc_s_seh-1`, `libwinpthread-1`).
+- [x] DLL-Bündelung prüfen: `tools/x-win/build-demo.sh` bündelt rekursiv und
+      bricht bei offenen Importen ab; `libwinpthread-1.dll` wird mitgeliefert,
+      `libgcc`/`libstdc++` stecken statisch in den DLLs.
 - [ ] `tools/x-win/package.sh` gegen den neuen Stack prüfen (NSIS-Installer).
+
+## Lauffähige Anwendung
+
+- [x] `tools/x-win/demo/demo.c` + `tools/x-win/build-demo.sh`: Win32-Fenster
+      mit cairo, glib-Animation, gio-Report; PE32+ GUI, DLLs beigelegt.
+- [x] Unter Wine starten: portables Wine 10 + Xvfb, `demo.exe --self-test=150`
+      → 150 Ticks, 150 Paints, cairo fehlerfrei, Log via gio, Exit 0; interaktiv
+      mit Maus-Ziehen und ESC ebenfalls geprüft (Details in `progress.md`).
+- [ ] Dieselbe Bündelung für Ardour selbst nutzen (`tools/x-win/package.sh`).
 
 ## Verifikation
 
 - [ ] `file` → `PE32+ executable (GUI) x86-64` für alle EXEs.
 - [ ] `objdump -p` → keine Unix-DLLs in der Importliste.
-- [ ] Optional: Start unter Wine (Smoke-Test, kein Gate).
+- [x] Start unter Wine (Smoke-Test, kein Gate): siehe `progress.md`, 2026-12-03.
 - [ ] Bekannte Laufzeitrisiken dokumentieren (libwinpthread-Bug).
 
 ## Dokumentation

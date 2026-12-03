@@ -128,6 +128,8 @@ tools/x-win/stack-build.sh --fetch         # download and check sources
 tools/x-win/stack-build.sh --check-options # meson/waf findings fail, exit 1
 tools/x-win/stack-build.sh --build glib …  # build selected libraries
 tools/x-win/stack-build.sh --all --confirm-all
+tools/x-win/build-demo.sh                 # demo app against the stack, with
+                                          # bundled DLLs and B11 evidence
 
 # 4. Ardour itself
 ./waf configure $ARDOUR_CONFIGURE_FLAGS

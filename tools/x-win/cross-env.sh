@@ -91,7 +91,15 @@ esac
 export CFLAGS="${CFLAGS:-} -O2 -mstackrealign"
 export CXXFLAGS="${CXXFLAGS:-} -O2 -mstackrealign"
 export CPPFLAGS="${CPPFLAGS:-} -I$WIN_STACK_PREFIX/include"
-export LDFLAGS="${LDFLAGS:-} -L$WIN_STACK_PREFIX/lib"
+
+# Ubuntu's mingw-w64 packages ship libwinpthread-1.dll but no libgcc or
+# libstdc++ runtime DLL: any shared library that references them would need
+# files the toolchain does not have. Link both statically instead; it is the
+# documented deviation from AGENTS.md B3. Meson needs the same flags in its
+# cross file, cmake on its linker command line (both set by stack-build.sh).
+RUNTIME_LINK_FLAGS="-static-libgcc -static-libstdc++"
+export RUNTIME_LINK_FLAGS
+export LDFLAGS="${LDFLAGS:-} -L$WIN_STACK_PREFIX/lib $RUNTIME_LINK_FLAGS"
 
 # ---------------------------------------------------------------------------
 # pkg-config isolation (AGENTS.md B4)

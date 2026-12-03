@@ -12,14 +12,176 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 | — | Regelwerk für Agenten (`AGENTS.md`) | **fertig** |
 | — | Host-Umgebung (`tools/x-win/cross-env.sh`) | **fertig**, Syntax geprüft, Laufzeit ungetestet |
 | — | Stack-Builder (`tools/x-win/stack-build.sh`) | **fertig** (Tabelle + Modi geprüft, kein Vollbau) |
-| M0 | Toolchain-Nachweis (posix, TLS, PE32+ Hello-World) | **nicht begonnen** |
+| — | Lauffähige Anwendung gegen den Stack (`demo.exe`) | **fertig** — läuft unter Wine 10, Selbsttest und interaktiv |
+| M0 | Toolchain-Nachweis (posix, TLS, PE32+ Hello-World) | **fertig** (ohne root, per `apt-get download`) |
 | M1 | `./waf configure --dist-target=mingw` bis zur ersten Dep-Lücke | **nicht begonnen** |
-| M2 | Basis-Stack inkl. glib/gio | **nicht begonnen** |
-| M3 | Grafik-Stack + Toolkit-Forks | **nicht begonnen** |
+| M2 | Basis-Stack inkl. glib/gio | **fertig** |
+| M3 | Grafik-Stack + Toolkit-Forks | **teilweise** (pixman, cairo, libpng fertig) |
 | M4 | Audio-/Plugin-Stack, Configure vollständig grün | **nicht begonnen** |
 | M5 | Vollbau, Bundle, Nachweise | **nicht begonnen** |
 
 ## Verlauf
+
+### 2026-12-03 — CI für den Windows-Cross-Build (GitHub Actions)
+
+**Neu:** `.github/workflows/windows-cross-demo.yml` und
+`tools/x-win/verify-demo-run.sh`. Der Workflow baut auf `ubuntu-24.04` den
+Stack-Teil, den die Demo braucht (zlib, libffi, pcre2, libiconv, gettext,
+glib, libpng, pixman, cairo), linkt `demo.exe` samt DLLs und startet ihn unter
+portablem Wine 10 mit `xvfb-run`.
+
+**Gate:** `verify-demo-run.sh <dir> <ticks>` verlangt Exit 0, die per gio
+geschriebene `demo-stack.log` und darin exakt `mode: self-test`,
+`timer ticks: N`, `paints: N (cairo errors: 0)`, `last cairo status: no error
+has occurred`, `frames drawn: N` sowie glib- und cairo-Version. Mit
+`DEMO_SCREENSHOT=<datei.xwd>` greift es während des Laufs den X-Root ab; der
+Workflow wandelt das in ein PNG und lädt Log, Exe, DLLs und Screenshot als
+Artefakt `windows-cross-demo` hoch.
+
+**Lokal geprüft:** der Gate gegen den frischen Build aus `/tmp/demo-run`:
+
+```
+$ verify-demo-run.sh /tmp/demo-run 60
+verify-demo-run: demo.exe exit status 0
+... timer ticks: 60 / paints: 60 (cairo errors: 0) / frames drawn: 60
+verify-demo-run: ok - 60 timer ticks, 60 paints, glib und cairo erfasst
+Exit 0, xwd 4,1 MB geschrieben
+```
+
+Gegenprobe mit einer Exe ohne Report (`/tmp/negt/demo.exe`):
+
+```
+verify-demo-run: the report /tmp/negt/demo-stack.log was not written
+Exit 1
+```
+
+Das Workflow-YAML ist mit PyYAML geparst (zwei Jobs, zehn Schritte im
+`demo`-Job); einen echten GitHub-Runner-Lauf gab es auf diesem Host nicht.
+
+### 2026-12-03 — `demo.exe` läuft wirklich (Wine 10, Xvfb)
+
+**Laufumgebung ohne root:** portables Wine 10 (Kron4ek `wine-10.0-amd64`),
+dazu `Xvfb` und die X11-Bibliotheken aus den Ubuntu-Paketen per
+`apt-get download` + `dpkg-deb -x` in ein privates Verzeichnis. `xkbcomp` muss
+unter `/usr/bin/xkbcomp` liegen; das erledigt ein `mount --bind` in einem
+User-/Mount-Namespace (`unshare -Urm`), weil auf dem Host kein root möglich ist.
+
+**Belege (frischer Build in leerem Zielverzeichnis):**
+
+```
+$ wine64 /tmp/demo-run/demo.exe --self-test=150 ; echo $?
+0
+
+$ cat demo-stack.log
+demo application, cross built for Windows x86_64
+mode: self-test
+glib   2.80.4
+cairo  1.18.0
+dlls beside the executable: 12
+timer ticks: 150
+paints: 150 (cairo errors: 0)
+last cairo status: no error has occurred
+frames drawn: 150
+```
+
+Interaktiv (Start ohne Argument, Linksklick-Ziehen, danach ESC per `xdotool`):
+
+```
+mode: interactive
+timer ticks: 89
+paints: 91 (cairo errors: 0)
+frames drawn: 89          (Fußzeile: amplitude 0.36 nach dem Ziehen)
+Exit 0
+```
+
+Screenshots: `artifacts/wine-demo-selftest.png`, `artifacts/wine-demo-interactive.png`
+(nicht eingecheckt).
+
+**Was dabei gebrochen ist (alles behoben):**
+
+1. Ubuntu-Wine 9.0 lädt `user32` nicht, weil `zlib1.dll` fehlt; danach bricht
+   `kernel32.dll` mit `c0000135` ab. Portables Wine 10 umgeht das.
+2. Wine 9.0 erzeugt Fenster mit unsinniger Client-Größe (0x6F00xx) und malt
+   nie — auch ein nacktes Win32-Probenprogramm. Mit Wine 10 stimmen
+   Geometrie und WM_PAINT.
+3. `GetMessageW` blockiert bei leerem Fenster, dadurch lief der glib-Timeout
+   nie. Die Schleife nutzt jetzt `PeekMessage` + `MsgWaitForMultipleObjectsEx`.
+4. `InvalidateRect` vor `ShowWindow` wird verschluckt; der erste Frame wird
+   jetzt nach dem Anzeigen angefordert.
+5. Ohne `LD_LIBRARY_PATH` auf `winex11.so`/`ntdll.so` lädt der X-Treiber nicht.
+
+### 2026-12-03 — Lauffähige Anwendung gegen den Stack
+
+**Neu:** `tools/x-win/demo/demo.c` und `tools/x-win/build-demo.sh`. Die
+Anwendung ist ein echtes Win32-Fenster, das über cairos Win32-Surface malt,
+von einem glib-Timeout im Win32-Message-Pump animiert wird und beim Schließen
+per gio eine `demo-stack.log` neben die Exe schreibt. Linksklick-Ziehen ändert
+die Amplitude, ESC beendet.
+
+**Belege:**
+
+```
+demo.exe: PE32+ executable (GUI) x86-64, for MS Windows, 19 sections
+Importe:  GDI32 KERNEL32 msvcrt USER32 libcairo-2 libgio-2.0-0
+          libglib-2.0-0 libgobject-2.0-0
+Beilage:  libcairo-2 libffi-8 libgio-2.0-0 libglib-2.0-0 libgmodule-2.0-0
+          libgobject-2.0-0 libiconv-2 libintl-8 libpixman-1-0 libpng16
+          libwinpthread-1 libzlib
+```
+
+Jeder Nicht-System-Import löst sich im Zielverzeichnis auf; `build-demo.sh`
+endet mit Fehler, wenn ein Import offen bleibt. **Nicht gestartet**: der
+Buildhost hat weder Windows noch Wine.
+
+**Was gebrochen ist:** der erste Link erzeugte eine Exe, die auf Windows nicht
+lädt — `libcairo-2.dll` importierte `libstdc++-6.dll` und
+`libgcc_s_seh-1.dll`, und Ubuntus mingw-w64-Pakete enthalten diese Runtime-DLLs
+nicht. Behoben durch statisches `libgcc`/`libstdc++` (`RUNTIME_LINK_FLAGS` in
+`cross-env.sh`, Meson-Cross-File und CMake-Flags in `stack-build.sh`), danach
+pixman und cairo neu gebaut. Details in `NOTES.md`.
+
+**Offen:** pango/freetype/fontconfig/harfbuzz/fribidi, gdk-pixbuf, die
+C++-Bindings und die Toolkit-Forks; `./waf configure` weiterhin nicht gelaufen.
+
+### 2026-12-03 — Testbuild Stufe 3: Vorstufen und glib
+
+**Gebaut:** pcre2 10.44 (cmake), libiconv 1.17 (autotools), gettext 0.22.5
+(autotools, nur `gettext-runtime`), glib 2.80.4 (meson).
+
+**Belege:** `libglib-2.0-0.dll`, `libgobject-2.0-0.dll`, `libgio-2.0-0.dll`,
+`libgmodule-2.0-0.dll` sind `PE32+ … x86-64`. `libgio` importiert nur
+System-DLLs (ADVAPI32, DNSAPI, IPHLPAPI, KERNEL32, msvcrt, ole32, SHELL32,
+SHLWAPI, USER32, WS2_32) plus `libintl-8.dll`, `libzlib.dll`,
+`libglib-2.0-0.dll`, `libgmodule-2.0-0.dll`, `libgobject-2.0-0.dll`.
+Damit ist die M2-Bedingung erfüllt:
+
+```
+glib-2.0 2.80.4  gobject-2.0 2.80.4  gio-2.0 2.80.4
+gio-windows-2.0 2.80.4  gmodule-2.0 2.80.4
+```
+
+Prefix jetzt: 18 DLLs, 36 MB.
+
+**Was gebrochen ist:**
+
+1. **gettext-Werkzeuge linken nicht.** `gettext-tools/src/write-catalog.c` ruft
+   `close()`; gnulib macht daraus einen Link-Trap
+   (`close_used_without_requesting_gnulib_module_close`). `ac_cv_func_close=yes`
+   hilft nicht. Da die Zielseite nur `libintl` braucht und Ziel-`.exe`-Werkzeuge
+   unter Linux ohnehin nicht laufen (B5), baut `run_buildsystem` für gettext
+   nur `gettext-runtime`.
+2. **glib braucht das Python-Modul `packaging`** (Host-Werkzeug, kein Pin):
+   `meson.build:2422: ERROR: python is missing modules: packaging`. Als
+   `python3-packaging` 24.0 per `apt-get download` + `dpkg -x` nachgezogen und
+   über `PYTHONPATH` bereitgestellt.
+3. **pcre2 baut nur statisch** (`libpcre2-8.a`), weil die Zeile kein
+   `-DBUILD_SHARED_LIBS=ON` setzt. Für glib reicht das (das Archiv landet im
+   DLL), aber es ist eine bewusste Abweichung vom DLL-Stack und im Abschnitt
+   "Bekannte Stolpersteine" festgehalten.
+
+**Offen:** pango/cairo-Toolkit-Kette bis ytk, gdk-pixbuf und die C++-Bindings;
+`boost` und `vamp-plugin-sdk` weiterhin ungetestet; Ardour selbst nicht
+konfiguriert.
 
 ### 2026-12-03 — Testbuild Stufe 2: cairo mit echten pkg-config-Abhängigkeiten
 

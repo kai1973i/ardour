@@ -168,6 +168,50 @@ Der cairo-Testbuild hat drei Fallstricke aufgedeckt, die alle still zuschlagen:
    demselben Grund. Ohne das scheitert jeder Linker-Aufruf mit
    `cannot find -lz`, obwohl pkg-config die Bibliothek meldet.
 
+## gettext und Host-Werkzeuge (2026-12-03)
+
+* `gettext-tools` linkt mit diesem Toolchain nicht: `write-catalog.c` ruft
+  `close()`, gnulib ersetzt das durch den Link-Trap
+  `close_used_without_requesting_gnulib_module_close`. `ac_cv_func_close=yes`
+  ändert nichts. `run_buildsystem` baut für gettext deshalb nur
+  `gettext-runtime` (das liefert `libintl-8.dll` und `libintl.dll.a`). Zielseitig
+  fehlen damit `msgfmt`/`xgettext`; für Ardours Übersetzungen wird ein
+  **Host**-gettext gebraucht, nicht das Ziel-Binary (B5).
+* glib 2.80 verlangt im Meson-Setup das Python-Modul `packaging`
+  (`ERROR: python is missing modules: packaging`) — Host-Werkzeug, kein Pin.
+* pcre2 baut mit den Tabellenargumenten nur statisch (`libpcre2-8.a`); wer die
+  DLL will, braucht `-DBUILD_SHARED_LIBS=ON` in der Zeile. glib linkt das
+  Archiv ein, funktional ist beides gleichwertig.
+
+## Runtime-DLLs des Toolchains (2026-12-03)
+
+Der erste Versuch, eine echte Anwendung zu linken, hat zwei fehlende DLLs
+aufgedeckt:
+
+* Ubuntus `g++-mingw-w64-x86-64-posix` liefert `libstdc++.a` und
+  `libstdc++.dll.a`, aber **keine** `libstdc++-6.dll`; `gcc-mingw-w64-*` liefert
+  kein `libgcc_s_seh-1.dll`. Nur `libwinpthread-1.dll` kommt mit
+  `mingw-w64-x86-64-dev` mit. Die Debian-Pakete enthalten also die Import-
+  bibliotheken, aber nicht die Runtime-DLLs (MSYS2 liefert beides).
+* `libcairo-2.dll` importierte trotzdem beide: der DWrite-Fontbackend ist C++
+  (`win32/cairo-dwrite-font.cpp`), und der Link zieht `-lstdc++`/`-lgcc_s`
+  heran. `libpixman-1-0.dll` importierte `libgcc_s_seh-1.dll`,
+  `libasprintf-0.dll` aus gettext `libstdc++-6.dll`.
+* Folge: Windows lädt eine solche DLL gar nicht. Der Link läuft durch, die
+  Anwendung startet nie — im Cross-Build fällt das nur an `objdump -p` auf
+  (der Wine-Lauf weiter unten hat es bestätigt).
+
+Entscheidung (B3, dokumentierte Abweichung): beide statisch linken.
+`cross-env.sh` exportiert `RUNTIME_LINK_FLAGS="-static-libgcc -static-libstdc++"`
+und hängt sie an `LDFLAGS`; `stack-build.sh` setzt dieselben Flags im
+Meson-Cross-File (`[built-in options] c_link_args`/`cpp_link_args`) und in den
+CMake-Linkflags, weil Meson `LDFLAGS` beim Cross-Build ignoriert.
+
+Nach dem Neubau von pixman und cairo: keine `libgcc`/`libstdc++`-Importe mehr;
+`libcairo-2.dll` importiert stattdessen `libwinpthread-1.dll` (kommt mit der
+Toolchain und wird mitgeliefert). Der Exe-Link der Demo braucht die Flags
+nicht, `build-demo.sh` gibt sie trotzdem weiter.
+
 ### Wiederholen nach einem Pin-Wechsel
 
 Die Prüfung steckt jetzt im Repo:
@@ -210,3 +254,39 @@ error: cairo: -Dwin32=enabled (unknown option)
 error: rubberband: -Dfft=nonsense (needs one of: auto, builtin, kissfft, fftw, ...)
 error: aubio: --disable-nonsense (unknown option)
 ```
+
+## Wine auf dem Buildhost (2026-12-03)
+
+Ziel war ein echter Lauf von `demo.exe`, nicht nur Link und Import-Closure.
+Ohne root ging das so:
+
+* **Wine**: portables Build `wine-10.0-amd64` (Kron4ek) nach `~/wine-10`
+  entpackt. Ubuntus `wine64` 9.0 aus den Paketen lädt schon `user32` nicht
+  (`zlib1.dll` fehlt), danach bricht `kernel32.dll` mit `c0000135` ab; im
+  `dpkg-deb -x`-Baum fehlt außerdem die echte `wineserver`-Binary.
+* **Anzeige**: `Xvfb :99 -screen 0 1280x800x24 -nolisten tcp`. Xvfb sucht
+  `xkbcomp` hart unter `/usr/bin/xkbcomp`, deshalb wird eine Kopie von
+  `/usr/bin` (plus `xkbcomp`, `xwininfo`, `xwd`, `xdotool`) per
+  `mount --bind` in einem `unshare -Urm`-Namespace darübergelegt. Overlayfs
+  scheitert dort an fehlenden Rechten.
+* **X-Bibliotheken**: `libXrandr2`, `libXrender1`, `libXinerama1`,
+  `libXcursor1`, `libXi6`, `libXfixes3`, `libXcomposite1`, `libXdamage1`,
+  `libXxf86vm1` und `libxkbcommon-x11-0` müssen im `LD_LIBRARY_PATH` liegen,
+  sonst lädt `winex11.drv` nicht. Der `LD_LIBRARY_PATH` muss **vor** dem
+  Xvfb-Start gesetzt sein, sonst meldet Wine „no driver could be loaded".
+* **Wine 9.0 ist hier unbrauchbar**: `CreateWindowExW` erzeugt Fenster mit
+  unsinnigem Client-Rechteck (`0x6F00xx`) und `WM_PAINT` kommt nie — auch bei
+  einem 40-Zeilen-Probenprogramm. Wine 10.0 liefert 400×300 → Client 392×266
+  und malt sofort; die Demo zeigt dasselbe Bild.
+* **Nachrichtenschleife**: `GetMessageW` blockiert bei leerer Queue, dadurch
+  lief der glib-Timeout nie. Die Demo nutzt `PeekMessage` +
+  `MsgWaitForMultipleObjectsEx`, damit `g_main_context_iteration` Ticks
+  bekommt.
+* **Erster Frame**: ein `InvalidateRect` vor `ShowWindow` geht verloren; das
+  Fenster fordert den ersten Paint nach dem Anzeigen an.
+* **Selbsttest**: `--self-test[=N]` läuft N Timer-Ticks und schließt über
+  denselben `WM_DESTROY`-Pfad wie ESC, damit ein unbeaufsichtigter Lauf
+  prüfbar ist. Der Report wird dabei regulär per gio geschrieben.
+
+Kommandos und Log-Inhalte: `WINDOWS-CROSSBUILD.md`, „Running it on the build
+host"; Verlauf: `progress.md`.
