@@ -113,11 +113,14 @@ jobs:
           mkdir -p "$HOME/wine-${WINE_VERSION}"
           tar -xJf /tmp/wine.tar.xz -C "$HOME/wine-${WINE_VERSION}" --strip-components=1
           echo "$HOME/wine-${WINE_VERSION}/bin" >>"$GITHUB_PATH"
+          wine_libs="$HOME/wine-${WINE_VERSION}/lib/wine/x86_64-unix:$HOME/wine-${WINE_VERSION}/lib/wine/i386-unix"
           {
-            echo "LD_LIBRARY_PATH=$HOME/wine-${WINE_VERSION}/lib/wine/x86_64-unix:$HOME/wine-${WINE_VERSION}/lib/wine/i386-unix"
+            echo "LD_LIBRARY_PATH=$wine_libs"
             echo "WINEPREFIX=$HOME/.wine-demo"
           } >>"$GITHUB_ENV"
-          wine64 --version
+          # $GITHUB_PATH only applies to later steps, so address the binary
+          # directly here; the Unix part of Wine needs LD_LIBRARY_PATH.
+          LD_LIBRARY_PATH="$wine_libs" "$HOME/wine-${WINE_VERSION}/bin/wine64" --version
 
       - name: run demo.exe under Wine (gate)
         run: |
