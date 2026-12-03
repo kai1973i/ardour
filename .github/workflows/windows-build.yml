@@ -30,7 +30,7 @@ jobs:
             git
             unzip
             make
-            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-boost
             mingw-w64-ucrt-x86_64-glib2
             mingw-w64-ucrt-x86_64-glibmm
@@ -66,11 +66,19 @@ jobs:
 
       - name: Configure
         shell: msys2 {0}
-        run: CC=gcc CXX=g++ ./waf configure --dist-target=mingw
+        run: |
+          export PATH="/ucrt64/bin:$PATH"
+          command -v gcc
+          gcc --version
+          command -v g++
+          g++ --version
+          CC=gcc CXX=g++ ./waf configure --dist-target=mingw
 
       - name: Build
         shell: msys2 {0}
-        run: ./waf -j$(nproc)
+        run: |
+          export PATH="/ucrt64/bin:$PATH"
+          ./waf -j"$(nproc)"
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
