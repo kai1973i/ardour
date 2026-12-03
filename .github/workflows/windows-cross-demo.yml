@@ -25,6 +25,10 @@ on:
     paths:
       - 'tools/x-win/**'
       - '.github/workflows/windows-cross-demo.yml'
+  # Manual runs. GitHub only offers dispatch for a workflow that is registered
+  # from the default branch, so this trigger becomes usable together with the
+  # merge into master; on a feature branch a push (above) is the way to run it.
+  # No inputs: a manual run builds and checks exactly what a push runs.
   workflow_dispatch:
 
 permissions:
