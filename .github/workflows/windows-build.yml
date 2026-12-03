@@ -72,7 +72,7 @@ jobs:
           gcc --version
           command -v g++
           g++ --version
-          CC=gcc CXX=g++ ./waf configure --dist-target=mingw
+          ./waf configure --dist-target=mingw --check-c-compiler=gcc --check-cxx-compiler=g++
 
       - name: Build
         shell: msys2 {0}
