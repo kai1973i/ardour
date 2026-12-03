@@ -21,6 +21,29 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
+### 2026-12-03 — Build-Optionen gegen die gepinnten Releases geprüft
+
+**Erledigt**
+
+- Alle `-D…`/`--…`-Argumente gegen `meson_options.txt`, `CMakeLists.txt` und
+  `configure` der gepinnten Archive geprüft, inklusive Optionstyp und
+  Combo-Choices (Meson bricht bei unbekannten Optionen hart ab).
+- Acht Zeilen korrigiert: `cairo` (`win32` gibt es nicht), `glibmm`
+  (`build-tests`), `pangomm` (`build-examples`/`build-tests`), `libogg`,
+  `libvorbis`, `libsamplerate`, `liblo` (kein `BUILD_TESTING`), `rubberband`
+  (`fft` statt `fftw`, kein `static`).
+- Übrige 30 Zeilen bestätigt; zahlreiche Scanner-Fehlalarme einzeln im
+  Quellbaum widerlegt (Großschreibung, dynamische waf-Helfer).
+
+**Nachweise**
+
+- Meson-Prüfung nach der Korrektur: 0 Abweichungen (vorher 6 Unbekannte).
+- `--fetch` in einem leeren `CROSS_SRC`: Exit 0, 44 Dateien, 278 MB, 73 s,
+  alle Prüfsummen verifiziert — der Download-Pfad läuft durch.
+
+**Offen** — echte Builds der Sonderfälle (`glib` mit Host-Werkzeugen, `boost`,
+`vamp-plugin-sdk`) stehen weiterhin aus, siehe `TODO.md`.
+
 ### 2026-12-03 — Pins geprüft, SHA256 ergänzt, README umbenannt
 
 **Erledigt**

@@ -103,3 +103,44 @@ Weitere Befunde aus der Prüfung:
   ohne offizielle Checksummen; die gepinnten SHA256 sind selbst berechnet.
 - `fontconfig` ist der einzige Pin, der nicht von der offiziellen
   Release-Seite kommt; bei Rückkehr von freedesktop.org URL und Summe prüfen.
+
+## Build-Optionen (2026-12-03)
+
+Alle `-D…`- und `--…`-Argumente der Tabelle wurden gegen `meson_options.txt`,
+`CMakeLists.txt` bzw. `configure` der gepinnten Archive geprüft, inklusive
+Optionstyp (`boolean`/`feature`/`combo`) und Combo-Choices. Hintergrund:
+Meson bricht bei unbekannten `-D`-Optionen hart ab, CMake warnt bei unbenutzten
+Variablen nur, Autotools ignoriert unbekannte `--enable/--with` mit Hinweis.
+
+Korrigiert:
+
+| Bibliothek | vorher | jetzt | Grund |
+|---|---|---|---|
+| `cairo` | `-Dwin32=enabled` | entfernt | kein Meson-Schalter in 1.18; die Win32-Surface ergibt sich aus `host_machine.system` |
+| `glibmm` | `-Dbuild-tests=false` | entfernt | Option existiert in 2.66 nicht |
+| `pangomm` | `-Dbuild-examples=false -Dbuild-tests=false` | nur `build-documentation=false` | beide Optionen fehlen in 2.46 |
+| `libogg` | `-DBUILD_TESTING=OFF` | `-DINSTALL_DOCS=OFF` | kein `BUILD_TESTING` |
+| `libvorbis` | `-DBUILD_TESTING=OFF` | keine Argumente | kein `BUILD_TESTING` |
+| `libsamplerate` | `-DBUILD_TESTING=OFF` | `-DLIBSAMPLERATE_EXAMPLES=OFF` | kein `BUILD_TESTING` |
+| `liblo` | `-DBUILD_TESTING=OFF` | `-DWITH_TESTS=OFF -DWITH_EXAMPLES=OFF` | Optionen heißen `WITH_*` |
+| `rubberband` | `-Dfftw=yes … -Dstatic=disabled` | `-Dfft=fftw …` und `-Dlv2=disabled` | Option heißt `fft` (Combo), `static` existiert nicht |
+
+Bestätigt, keine Änderung nötig: zlib, pcre2, expat, libxml2, gettext, glib,
+libpng, libjpeg-turbo, freetype, harfbuzz, fribidi, fontconfig, pixman, pango,
+libsigc++, cairomm, flac, libsndfile, fftw, taglib, libarchive, curl, libusb,
+aubio, serd, sord, sratom, lilv, lv2, portaudio.
+
+Hinweise für spätere Anpassungen:
+
+- `pcre2`, `libarchive`, `portaudio`, `taglib` deklarieren Optionen in
+  Großschreibung (`SET(... CACHE BOOL)`, `OPTION(...)`) — ein Grep nach
+  `option(` findet sie nicht.
+- `gettext` bringt mehrere `configure`-Skripte mit; das relevante steht im
+  Wurzelverzeichnis des Tarballs.
+- `aubio` erzeugt seine Schalter über `add_option_enable_disable()`, also
+  `--enable-X`/`--disable-X` dynamisch — `--disable-docs` ist gültig.
+- `freetype` nutzt `BUILD_SHARED_LIBS` als Standard-CMake-Variable ohne
+  eigenes `option()`.
+
+Download-Pfad: `--fetch` in einem **leeren** `CROSS_SRC` getestet — 44 Dateien,
+278 MB, 73 s, Exit 0, alle Prüfsummen verifiziert.
