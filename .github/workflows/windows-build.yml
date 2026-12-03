@@ -24,47 +24,49 @@ jobs:
       - name: Install MSYS2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             git
             unzip
             make
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-boost
-            mingw-w64-x86_64-glib2
-            mingw-w64-x86_64-glibmm
-            mingw-w64-x86_64-libsndfile
-            mingw-w64-x86_64-curl
-            mingw-w64-x86_64-libarchive
-            mingw-w64-x86_64-liblo
-            mingw-w64-x86_64-taglib
-            mingw-w64-x86_64-vamp-plugin-sdk
-            mingw-w64-x86_64-rubberband
-            mingw-w64-x86_64-aubio
-            mingw-w64-x86_64-cairomm
-            mingw-w64-x86_64-pangomm
-            mingw-w64-x86_64-jack2
-            mingw-w64-x86_64-serd
-            mingw-w64-x86_64-sord
-            mingw-w64-x86_64-sratom
-            mingw-w64-x86_64-lilv
-            mingw-w64-x86_64-libwebsockets
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-libusb
-            mingw-w64-x86_64-fftw
-            mingw-w64-x86_64-lv2
-            mingw-w64-x86_64-python
-            mingw-w64-x86_64-gtk2
-            mingw-w64-x86_64-gtkmm
-            mingw-w64-x86_64-libxml2
-            mingw-w64-x86_64-cppunit
-            mingw-w64-x86_64-libsamplerate
-            mingw-w64-x86_64-readline
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-glibmm
+            mingw-w64-ucrt-x86_64-libsndfile
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-libarchive
+            mingw-w64-ucrt-x86_64-liblo
+            mingw-w64-ucrt-x86_64-taglib
+            mingw-w64-ucrt-x86_64-vamp-plugin-sdk
+            mingw-w64-ucrt-x86_64-rubberband
+            mingw-w64-ucrt-x86_64-aubio
+            mingw-w64-ucrt-x86_64-cairomm
+            mingw-w64-ucrt-x86_64-pangomm
+            mingw-w64-ucrt-x86_64-jack2
+            mingw-w64-ucrt-x86_64-serd
+            mingw-w64-ucrt-x86_64-sord
+            mingw-w64-ucrt-x86_64-sratom
+            mingw-w64-ucrt-x86_64-lilv
+            mingw-w64-ucrt-x86_64-libwebsockets
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-libusb
+            mingw-w64-ucrt-x86_64-fftw
+            mingw-w64-ucrt-x86_64-lv2
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk2
+            mingw-w64-ucrt-x86_64-libxml2
+            mingw-w64-ucrt-x86_64-cppunit
+            mingw-w64-ucrt-x86_64-libsamplerate
+            mingw-w64-ucrt-x86_64-readline
+            mingw-w64-ucrt-x86_64-drmingw
+            mingw-w64-ucrt-x86_64-portaudio
 
       - name: Configure
         shell: msys2 {0}
-        run: ./waf configure
+        run: ./waf configure --dist-target=mingw
 
       - name: Build
         shell: msys2 {0}
