@@ -300,9 +300,14 @@ needs_exe_wrapper = true
 pkg_config_libdir = '$WIN_STACK_PREFIX/lib/pkgconfig:$WIN_STACK_PREFIX/share/pkgconfig'
 
 [built-in options]
+# Meson ignores CPPFLAGS/LDFLAGS from the environment in a cross build, so the
+# prefix has to be named here: glib probes 'intl' with the compiler (header +
+# -lintl), not with pkg-config, and fails on gettext's libintl otherwise.
 # the toolchain has no libgcc/libstdc++ runtime DLLs, see cross-env.sh
-c_link_args = ['-static-libgcc', '-static-libstdc++']
-cpp_link_args = ['-static-libgcc', '-static-libstdc++']
+c_args = ['-I$WIN_STACK_PREFIX/include']
+cpp_args = ['-I$WIN_STACK_PREFIX/include']
+c_link_args = ['-static-libgcc', '-static-libstdc++', '-L$WIN_STACK_PREFIX/lib']
+cpp_link_args = ['-static-libgcc', '-static-libstdc++', '-L$WIN_STACK_PREFIX/lib']
 
 [host_machine]
 system = 'windows'
