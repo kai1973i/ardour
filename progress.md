@@ -21,6 +21,53 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
+### 2026-12-03 — Erster echter Testbuild: zlib, libffi, pixman, libpng
+
+**Toolchain ohne root beschaffbar.** Die frühere Annahme „kein mingw-w64 im
+Image, kein root" war ungenau: das Image hat schlicht **keine apt-Quellen**
+(`/etc/apt/sources.list.d` leer), daher war der Index leer. Mit eigenem
+Listenverzeichnis geht es ohne root:
+
+```sh
+apt-get -o Dir::State::lists=/tmp/apt/lists \
+        -o Dir::Etc::sourcelist=/tmp/apt/etc/sources.list update
+apt-get -o … download gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
+        gcc-mingw-w64-base binutils-mingw-w64-x86-64 \
+        mingw-w64-x86-64-dev mingw-w64-common
+dpkg -x <paket>.deb /tmp/mingw
+```
+
+- Die unsuffigierten Treibernamen (`x86_64-w64-mingw32-gcc` usw.) legt sonst
+  `update-alternatives` an; ohne root durch Symlinks auf `*-posix` ersetzt.
+- GCC ist relokierbar (alle Suchpfade relativ zum Binary), deshalb genügt das
+  entpackte `/tmp/mingw/usr` als PATH-Eintrag — kein Chroot, kein Fakeroot.
+- Host-Werkzeuge fehlten ebenfalls: cmake 3.30.5 (offizielles Tarball),
+  ninja 1.12.1 (GitHub-Release), meson 1.5.1 (sdist, Wrapper auf `meson.py`).
+
+**Gebaute Bibliotheken** (`--build`, Quellen aus dem Pin-Cache):
+
+| Bibliothek | System | Ergebnis |
+|---|---|---|
+| zlib 1.3.1 | cmake | `libzlib.dll`, `libzlib.dll.a`, `libzlibstatic.a`, `zlib.pc` |
+| libffi 3.4.6 | autotools | `libffi-8.dll`, `libffi.dll.a`, `libffi.pc` |
+| pixman 0.43.4 | meson | `libpixman-1-0.dll`, `libpixman-1.dll.a`, `pixman-1.pc` |
+| libpng 1.6.43 | cmake | `libpng16.dll`, importiert `libzlib.dll` |
+
+Alle vier: `file` meldet `PE32+ executable (DLL) … x86-64`; die Importe sind
+nur `KERNEL32.dll` und `msvcrt.dll` (libpng zusätzlich `libzlib.dll`), also
+MSVCRT wie in B3 gefordert und keine Unix-DLLs. libpng fand zlib über
+`CMAKE_FIND_ROOT_PATH` (`-- Found ZLIB: /tmp/stack/lib/libzlib.dll.a`), die
+Abhängigkeitskette im Prefix funktioniert.
+
+**Dabei gefundener Fehler (behoben):** `lookup()` machte `return 0` innerhalb
+von `rows | while …`. Die Subshell schloss damit die Pipe, `rows` bekam
+SIGPIPE und `set -euo pipefail` beendete den Lauf mit Status 141 — ohne eine
+Zeile Ausgabe und ohne Log. Jetzt liest `lookup()` alle Zeilen.
+
+**Grenzen:** kein glib/pango/cairo, kein `./waf configure`, keine
+Wine-Ausführung. Die Sonderrezepte `boost` (custom) und `vamp-plugin-sdk`
+(`Makefile.mingw64`) sind weiterhin ungetestet.
+
 ### 2026-12-03 — Build-Optionen gegen die gepinnten Releases geprüft
 
 **Erledigt**

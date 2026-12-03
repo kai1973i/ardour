@@ -185,11 +185,12 @@ rows() {
 
 lookup() {
 	local want=$1
+	# Read every row instead of returning early: leaving the loop would close
+	# the pipe, `rows` would get SIGPIPE and pipefail turns that into a silent
+	# exit 141 before anything is built.
 	rows | while IFS='|' read -r name version bs stage kind url sha args; do
-		if [ "$name" = "$want" ]; then
-			printf '%s|%s|%s|%s|%s|%s\n' "$version" "$bs" "$kind" "$url" "$sha" "$args"
-			return 0
-		fi
+		[ "$name" = "$want" ] || continue
+		printf '%s|%s|%s|%s|%s|%s\n' "$version" "$bs" "$kind" "$url" "$sha" "$args"
 	done
 }
 
