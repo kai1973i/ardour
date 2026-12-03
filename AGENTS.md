@@ -122,9 +122,10 @@ git fetch --tags https://github.com/Ardour/ardour.git
 . tools/x-win/cross-env.sh
 
 # 3. dependency stack: plan first, no build by default
-#    NOTE: stack-build.sh is planned but not written yet, see TODO.md.
 tools/x-win/stack-build.sh                 # prints the pinned order
 tools/x-win/stack-build.sh --fetch         # download and check sources
+#    after every pin change: verify the -D/-- arguments against the sources
+tools/x-win/stack-build.sh --check-options # meson/waf findings fail, exit 1
 tools/x-win/stack-build.sh --build glib …  # build selected libraries
 tools/x-win/stack-build.sh --all --confirm-all
 

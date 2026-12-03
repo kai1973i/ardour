@@ -12,6 +12,9 @@
 #   tools/x-win/stack-build.sh                 # --plan: print the pinned order
 #   tools/x-win/stack-build.sh --list          # names, versions and sources
 #   tools/x-win/stack-build.sh --fetch         # download and checksum sources
+#   tools/x-win/stack-build.sh --check-options # verify -D/-- args, run after
+#                                              # every pin change
+#   tools/x-win/stack-build.sh --print-table   # raw table for check-options.py
 #   tools/x-win/stack-build.sh --build glib pango
 #   tools/x-win/stack-build.sh --all --confirm-all
 #
@@ -37,16 +40,23 @@ CROSS_MESON_FILE="$CROSS_BUILD/mingw-cross.ini"
 
 usage() {
 	cat <<'EOF'
-usage: stack-build.sh [--plan|--list|--fetch|--build NAME...|--all] [OPTIONS]
+usage: stack-build.sh [--plan|--list|--fetch|--check-options|--print-table|
+                       --build NAME...|--all] [OPTIONS]
 
   --plan            print the pinned build order (default)
   --list            print library names, versions and source URLs
   --fetch           download sources and verify checksums
+  --check-options   verify every -D/-- argument against the build files of
+                    the pinned sources; meson and waf refuse unknown options,
+                    so those findings are errors, cmake/autotools are hints
+  --print-table     print the raw pipe-separated pin table, the input of
+                    check-options.py
   --build NAME...   fetch and build the named libraries
   --all             fetch and build every required library
 
   --allow-unpinned  continue although a pin has no SHA256 yet
   --confirm-all     required together with --all
+  --strict          with --check-options: hints and missing sources fail too
   -j, --jobs N      parallel build jobs
   -h, --help        this text
 
@@ -128,6 +138,7 @@ TABLE
 MODE=plan
 ALLOW_UNPINNED=0
 CONFIRM_ALL=0
+STRICT=0
 TARGETS=()
 
 while [ $# -gt 0 ]; do
@@ -137,8 +148,11 @@ while [ $# -gt 0 ]; do
 		--fetch) MODE=fetch ;;
 		--build) MODE=build ;;
 		--all) MODE=all ;;
+		--check-options) MODE=check-options ;;
+		--print-table) MODE=print-table ;;
 		--allow-unpinned) ALLOW_UNPINNED=1 ;;
 		--confirm-all) CONFIRM_ALL=1 ;;
+		--strict) STRICT=1 ;;
 		-j|--jobs)
 			[ $# -ge 2 ] || cross_die "$1 needs a value"
 			CROSS_JOBS=$2
@@ -459,6 +473,28 @@ build_all() {
 }
 
 # ---------------------------------------------------------------------------
+# option check
+#
+# Hand the table to check-options.py, which compares every -D/-- argument with
+# the build files of the pinned archive. Meson and waf reject unknown options,
+# so those are errors; cmake and autotools only warn, so those are hints.
+# Run it after every pin change, before a full build.
+# ---------------------------------------------------------------------------
+check_options() {
+	local -a check_args
+
+	command -v python3 >/dev/null 2>&1 \
+		|| cross_die "--check-options needs python3"
+	[ -f "$script_dir/check-options.py" ] \
+		|| cross_die "check-options.py is missing next to stack-build.sh"
+
+	check_args=("$CROSS_SRC")
+	[ "$STRICT" = 1 ] && check_args+=(--strict)
+
+	rows | python3 "$script_dir/check-options.py" "${check_args[@]}"
+}
+
+# ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
 mkdir -p "$CROSS_SRC" "$CROSS_BUILD" "$CROSS_LOG"
@@ -475,6 +511,12 @@ case "$MODE" in
 			fetch_one "$name" "$version" "$url" "$sha" >/dev/null
 		done < <(rows)
 		printf 'sources fetched into %s\n' "$CROSS_SRC"
+		;;
+	check-options)
+		check_options
+		;;
+	print-table)
+		rows
 		;;
 	build)
 		[ ${#TARGETS[@]} -gt 0 ] || cross_die "--build needs at least one library name"

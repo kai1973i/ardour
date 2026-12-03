@@ -144,3 +144,42 @@ Hinweise für spätere Anpassungen:
 
 Download-Pfad: `--fetch` in einem **leeren** `CROSS_SRC` getestet — 44 Dateien,
 278 MB, 73 s, Exit 0, alle Prüfsummen verifiziert.
+
+### Wiederholen nach einem Pin-Wechsel
+
+Die Prüfung steckt jetzt im Repo:
+
+```sh
+./tools/x-win/stack-build.sh --fetch          # Quellen (neu) laden
+./tools/x-win/stack-build.sh --check-options  # Argumente gegen die Quellen prüfen
+```
+
+Der eigentliche Prüfer ist `tools/x-win/check-options.py`; `stack-build.sh`
+reicht ihm die Pintabelle über stdin durch (`--print-table` gibt sie roh aus).
+Getrennte Datei, weil sie so mit `python3 -m py_compile` prüfbar ist und
+allein laufen kann:
+
+```sh
+./tools/x-win/stack-build.sh --print-table | ./tools/x-win/check-options.py ~/src
+```
+
+`--check-options` liest die Tabelle, öffnet jedes vorhandene Archiv und prüft
+jedes `-D`/`--`-Argument: bei Meson Name, Typ und Combo-Werte, bei waf die
+`add_option`/`add_option_enable_disable`-Schalter, bei CMake alle
+`option()`/`set(... CACHE BOOL)` in sämtlichen `CMakeLists.txt` und `*.cmake`,
+bei Autotools alle `AC_ARG_ENABLE`/`AC_ARG_WITH` der `configure.ac`-Dateien
+plus die Hilfe-Strings der erzeugten `configure` (gettext verteilt seine
+Optionen auf 38 Dateien).
+
+- Meson und waf brechen bei unbekannten Optionen ab → **Fehler**, Exit 1.
+- CMake und Autotools warnen nur → **Hint**, Exit bleibt 0.
+- Fehlt ein Archiv, wird die Bibliothek als `skip` gemeldet; `--strict` macht
+  Hints und fehlende Quellen ebenfalls zu Fehlern (für CI/Pre-Commit).
+
+Beispielausgabe bei absichtlich falschen Argumenten:
+
+```
+error: cairo: -Dwin32=enabled (unknown option)
+error: rubberband: -Dfft=nonsense (needs one of: auto, builtin, kissfft, fftw, ...)
+error: aubio: --disable-nonsense (unknown option)
+```
