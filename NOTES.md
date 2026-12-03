@@ -1,0 +1,83 @@
+# Notizen — technische Befunde
+
+Kurzreferenz für die nächste Sitzung. Jede Aussage ist aus dem Quellcode
+abgeleitet (Datei in Klammern); Läufe sind als solche markiert.
+
+## Build-System
+
+- Version kommt aus `git describe HEAD` (`wscript`, `set_version()`); ohne Tag
+  bricht `configure` ab. Geprüft: dieser Klon hat keine Tags
+  (`fatal: No names found`). CI: `git fetch --tags https://github.com/Ardour/ardour.git`.
+- Standard ist ein **Debug**-Build (`debug_by_default=True`); Release mit
+  `--optimize`.
+- `--dist-target=mingw` lädt `winres`, erzeugt `gtk2_ardour/windows_icon.rc`
+  aus `gtk2_ardour/icons/<Name>.ico` (`create_resource_file()`).
+- SIMD-Erkennung hängt am Compilernamen: `re.search('x86_64-w64', CC)`
+  (`wscript`, FPU-Abschnitt). Umbenannte/umgewickelte Compiler ändern das
+  Verhalten stillschweigend.
+- `MINGW_NATIVE_TLS` wird über `gcc -v` (Suche nach `--enable-tls`) gesetzt.
+
+## Windows-Zweig
+
+- Defines: `PLATFORM_WINDOWS`, `WIN32_LEAN_AND_MEAN`, `WINDOWS`,
+  `COMPILER_MINGW`, `USE_CAIRO_IMAGE_SURFACE`.
+- Libs: `ws2_32 winmm dbghelp pthread intl`; `libpbd` zusätzlich `ole32`.
+- Backends: `alsa`/`pulseaudio` übersprungen, `portaudio` automatisch, `jack`
+  nur bei vorhandenem `jack.pc`.
+- Dr. Mingw: `check_cc(function_name='ExcHndlInit', header_name='exchndl.h',
+  lib=['exchndl','mgwhelp'], mandatory=True)` — Ausnahme `--no-dr-mingw`.
+- VST/VST3: `WINDOWS_VST_SUPPORT` automatisch; Scanner in `libs/fst`.
+- `libs/vfork` baut für mingw nichts (kein exec-wrapper).
+- `gtk2_ardour`: `bundle_env_mingw.cc`, `windows_icon.rc`, Linkflag `-mwindows`.
+- `libs/pbd`: `windows_special_dirs.cc`, `windows_timer_utils.cc`,
+  `windows_mmcss.cc`, `NO_POSIX_MEMALIGN`.
+
+## Toolkit
+
+- `libs/tk/` enthält Forks: `ytk` (GTK 2.24), `ydk` (GDK), `ydk-pixbuf`
+  (gdk-pixbuf 2.31), `ztk`, `ytkmm`, `ydkmm`, `ztkmm`, `suil`.
+- Benötigt nur: glib-2.0 ≥ 2.28, gmodule, pango ≥ 1.20, pangocairo, cairo
+  ≥ 1.12, gobject, gio, libpng, libjpeg (`libs/tk/*/wscript`).
+- mingw: `gio-windows-2.0` ist **mandatory** (`libs/tk/ydk/wscript`).
+- `ytk` nutzt Win32-Quellen und linkt `imm32 ole32 gdi32 comdlg32 winspool
+  comctl32 uuid`; mingw zusätzlich `-Wl,--export-all-symbols`.
+- **Kein** externes GTK/gtkmm/gdk-pixbuf/suil bauen.
+
+## Abhängigkeiten (aus CI + `.pc`-Checks)
+
+- Aus der CI (MSYS2 UCRT64): boost, glib2, glibmm, libsndfile, curl, libarchive,
+  liblo, taglib, vamp-sdk, rubberband, aubio, cairomm, pangomm, jack2, serd,
+  sord, sratom, lilv, libwebsockets, libusb, fftw, lv2, libxml2, libsamplerate,
+  readline, drmingw, portaudio, cppunit.
+- Aus `wscript`: boost ≥ 1.68 (Header-Check), sndfile ≥ 1.0.18, curl ≥ 7.55,
+  archive ≥ 3.0, lo ≥ 0.26, taglib ≥ 1.9, vamp-sdk/hostsdk ≥ 2.1, rubberband
+  (mit ≥ 3.0-Erkennung), libusb ≥ 1.0.16 (optional), cppunit ≥ 1.12 (nur `--test`).
+- `libwebsockets` ist optional (`libs/surfaces/wscript`, `mandatory=False`).
+- boost wird nur als Header-Sammlung gebraucht (`-DBOOST_ERROR_CODE_HEADER_ONLY`,
+  `--boost-include`); kein `uselib_store='BOOST'` im Root-`wscript` gefunden.
+
+## Umgebung
+
+- `tools/x-win/compile.sh` (Referenz für Flags): setzt `CC/CXX/...`,
+  `PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig` nach `unset`, `--depstack-root`,
+  `--keepflags`, `CFLAGS=-mstackrealign`.
+- `tools/x-win/package.sh` sammelt DLLs, kopiert `libgcc_s_*`/`libstdc++-6` aus
+  `/usr/lib/gcc/${XPREFIX}/*-{posix,win32}/`, baut NSIS.
+- Bekannt: `libwinpthread-1.dll` mit `thread_local`-Use-after-free; Workaround
+  in `package.sh` dokumentiert (gepatchte DLL).
+- CRT: Debian/Ubuntu mingw-w64 = MSVCRT, MSYS2 UCRT64 = UCRT — nie mischen.
+
+## Analyse-Sandbox (2026-12-03)
+
+- Ubuntu 24.04, Benutzer ohne root, keine mingw-w64-Pakete im Index →
+  kein Configure-, kein Build-Lauf möglich.
+- Python 3.12, g++ und pkg-config vorhanden; `waf` ist mitgeliefert.
+- `wscript` Zeile 2 enthält einen Marker-Kommentar (`ANTHROPIC_MAGIC_STRING…`,
+  Commit `01809b426c`). Für den Build wirkungslos; bleibt unangetastet.
+
+## Pins
+
+Die Versionen in der Stack-Tabelle (sobald `stack-build.sh` existiert) sind
+Startwerte aus dem Stand dieser Analyse. Sie sind **nicht** gegen die
+Upstream-Releases verifiziert; der erste `--fetch`-Lauf muss sie bestätigen und
+die SHA256 ergänzen.
