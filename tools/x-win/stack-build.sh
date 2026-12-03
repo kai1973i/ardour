@@ -288,11 +288,16 @@ cpp = '$(command -v "$CXX" || printf '%s' "$CXX")'
 ar = '$AR'
 strip = '$STRIP'
 windres = '$WINRC'
+# Without this meson looks for a cross pkg-config called
+# $CROSS_TRIPLET-pkg-config, does not find it, reports "pkg-config: NO" and
+# then silently builds bundled copies of our dependencies from wrapdb.
+pkg-config = '$(command -v pkg-config || printf 'pkg-config')'
 
 [properties]
 # set exe_wrapper to a wine launcher only if a build really needs to run
 # target binaries; leaving it unset keeps the build honest (AGENTS.md B5)
 needs_exe_wrapper = true
+pkg_config_libdir = '$WIN_STACK_PREFIX/lib/pkgconfig:$WIN_STACK_PREFIX/share/pkgconfig'
 
 [host_machine]
 system = 'windows'
@@ -324,8 +329,11 @@ build_meson() {
 	split_args "$raw"
 
 	rm -rf _crossbuild
+	# nofallback: a dependency that is not in our prefix must fail loudly
+	# instead of being replaced by a wrapped copy of another version (B4/B8)
 	meson setup _crossbuild \
 		--cross-file "$CROSS_MESON_FILE" \
+		--wrap-mode nofallback \
 		--prefix "$WIN_STACK_PREFIX" \
 		--libdir lib \
 		--buildtype release \
@@ -449,6 +457,20 @@ build_row() {
 		tail -n 25 "$log" >&2
 		cross_die "building $name $version failed"
 	fi
+
+	post_install "$name"
+}
+
+# Fix up what an upstream install step gets wrong for our stack. Kept per
+# library so the table stays a plain data table.
+post_install() {
+	case $1 in
+		zlib)
+			# zlib's own zlib.pc.cmakein asks for -lz while the MinGW build
+			# installs libzlib.dll.a; MSYS2 ships both names for this reason.
+			ln -sf libzlib.dll.a "$WIN_STACK_PREFIX/lib/libz.dll.a"
+			;;
+	esac
 }
 
 build_named() {

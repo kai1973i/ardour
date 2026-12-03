@@ -145,6 +145,29 @@ Hinweise für spätere Anpassungen:
 Download-Pfad: `--fetch` in einem **leeren** `CROSS_SRC` getestet — 44 Dateien,
 278 MB, 73 s, Exit 0, alle Prüfsummen verifiziert.
 
+## Meson-Cross: pkg-config und Subprojects (2026-12-03)
+
+Der cairo-Testbuild hat drei Fallstricke aufgedeckt, die alle still zuschlagen:
+
+1. **Meson findet pkg-config im Cross-Build nicht.** Meson sucht
+   `x86_64-w64-mingw32-pkg-config`; fehlt dieser Wrapper, meldet das Log
+   `Found pkg-config: NO` und `Pkg-config for machine host machine not found`.
+   Danach greift der Fallback: cairo 1.18 hat **zlib 1.2.11, libpng 1.6.37,
+   pixman und glib 2.74.0 aus wrapdb nachgeladen** und dagegen gebaut — ohne
+   Fehlermeldung, mit fremden Versionen im DLL. Abhilfe in der Cross-Datei:
+   `[binaries] pkg-config = '<absoluter Pfad>'` (der Schlüssel heißt so;
+   `pkgconfig` ist seit Meson 1.5 veraltet) und
+   `[properties] pkg_config_libdir = '<prefix>/lib/pkgconfig:<prefix>/share/pkgconfig'`.
+2. **`--wrap-mode nofallback` ist Pflicht.** Mit dem Schlüssel oben werden die
+   Abhängigkeiten gefunden; ohne `nofallback` bleibt der stille Fallback aber
+   möglich, sobald eine Bibliothek fehlt. Mit `nofallback` bricht `meson setup`
+   stattdessen mit einer klaren Meldung ab (B4/B8).
+3. **zlib-Namensdifferenz.** `zlib.pc.cmakein` verlangt `-lz`, der MinGW-Build
+   installiert aber `libzlib.dll.a`. `post_install()` in `stack-build.sh` legt
+   deshalb `libz.dll.a` als Symlink an — MSYS2 liefert beide Namen aus
+   demselben Grund. Ohne das scheitert jeder Linker-Aufruf mit
+   `cannot find -lz`, obwohl pkg-config die Bibliothek meldet.
+
 ### Wiederholen nach einem Pin-Wechsel
 
 Die Prüfung steckt jetzt im Repo:

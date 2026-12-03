@@ -21,6 +21,31 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
+### 2026-12-03 — Testbuild Stufe 2: cairo mit echten pkg-config-Abhängigkeiten
+
+**Drei Blocker, alle drei im Gerüst behoben:**
+
+1. Meson fand kein pkg-config (`Found pkg-config: NO`, es sucht
+   `x86_64-w64-mingw32-pkg-config`) und baute stillschweigend **zlib 1.2.11,
+   libpng 1.6.37, pixman und glib 2.74.0 aus wrapdb** statt unserer Pins.
+   → `pkg-config` und `pkg_config_libdir` in die Meson-Cross-Datei.
+2. Auch danach blieb der stille Fallback möglich → `--wrap-mode nofallback`
+   in `build_meson`, damit eine fehlende Abhängigkeit laut scheitert.
+3. `ld: cannot find -lz`: `zlib.pc.cmakein` verlangt `-lz`, installiert wird
+   `libzlib.dll.a` → `post_install()` legt `libz.dll.a` als Symlink an.
+
+**Ergebnis:** `libcairo-2.dll` (1,6 MB, PE32+ x86-64) mit Importen nur auf
+System-DLLs (GDI32, KERNEL32, MSIMG32, ole32, USER32, msvcrt) und auf unsere
+eigenen Bibliotheken (`libpixman-1-0.dll`, `libpng16.dll`, `libzlib.dll`,
+`libstdc++-6.dll`, `libgcc_s_seh-1.dll`) — keine Fremdversionen mehr.
+`pkg-config --modversion cairo` = 1.18.0; 15 `.pc`-Dateien im Prefix.
+Der komplette `--build cairo` über das Skript läuft durch (rund 7 min bei
+2 Kernen), der `post_install`-Hook wurde einzeln nachgewiesen (Alias löschen,
+zlib neu bauen, Alias wieder da).
+
+**Offen:** glib fehlt noch (braucht pcre2, libiconv, gettext, libffi sowie
+native Generator-Werkzeuge) — der nächste sinnvolle Schritt.
+
 ### 2026-12-03 — Erster echter Testbuild: zlib, libffi, pixman, libpng
 
 **Toolchain ohne root beschaffbar.** Die frühere Annahme „kein mingw-w64 im
