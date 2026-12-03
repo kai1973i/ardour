@@ -359,6 +359,7 @@ build_cmake() {
 	rm -rf _crossbuild
 	cmake -S . -B _crossbuild \
 		-DCMAKE_SYSTEM_NAME=Windows \
+		-DCMAKE_SYSTEM_PROCESSOR="$XARCH" \
 		-DCMAKE_C_COMPILER="$CC" \
 		-DCMAKE_CXX_COMPILER="$CXX" \
 		-DCMAKE_RC_COMPILER="$WINRC" \
