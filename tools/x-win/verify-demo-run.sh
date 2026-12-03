@@ -40,6 +40,19 @@ fi
 
 export WINEDEBUG=${WINEDEBUG:--all}
 export WINEPREFIX=${WINEPREFIX:-$HOME/.wine-demo}
+
+# The first run in a fresh prefix spends its whole time installing wine.inf and
+# can sit there for minutes, during which the application never starts. Give
+# that installation a bounded warm-up and shut the leftover server down; the
+# prefix is usable after a few seconds even though wineboot does not return.
+if [ ! -f "$WINEPREFIX/system.reg" ]; then
+	printf 'verify-demo-run: preparing %s (bounded warm-up)\n' "$WINEPREFIX"
+	timeout "${WINE_WARMUP_SECONDS:-90}" wine64 wineboot -u >/dev/null 2>&1 ||
+		printf 'verify-demo-run: wineboot did not finish, continuing anyway\n' >&2
+	command -v wineserver >/dev/null 2>&1 && wineserver -k 2>/dev/null || true
+	sleep "${WINE_WARMUP_SETTLE:-2}"
+fi
+
 rm -f "$log"
 
 status=0
