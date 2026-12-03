@@ -250,15 +250,15 @@ The workflow is proven by a real run, not only by a local one:
 
 | | |
 |---|---|
-| Run | [47217239002](https://github.com/kai1973i/ardour/actions/runs/47217239002) on `kai1973i/ardour`, commit `9be2041326`, event `workflow_dispatch` |
-| `script checks` | success, 22:25:51–22:26:25 UTC (34 s) |
-| `cross build and Wine run` | success, 22:25:50–22:33:48 UTC (7:58 min); stack build 5:41 min, gate 1:42 min |
-| Artifact `windows-cross-demo` | 5.8 MB, 25 files: `demo-stack.log` (`timer ticks: 150`, `paints: 150 (cairo errors: 0)`, `frames drawn: 150`, glib 2.80.4, cairo 1.18.0), `wine-demo.png` (1280×800, 47,606 bytes, valid PNG), `wine-demo.xwd`, `demo.exe` + 11 DLLs, nine build logs |
+| Run | [47219279502](https://github.com/kai1973i/ardour/actions/runs/47219279502) on `kai1973i/ardour`, commit `1a11e54318`, event `workflow_dispatch` |
+| `script checks` | success, 22:37:25–22:37:58 UTC (33 s) |
+| `cross build and Wine run` | success, 22:37:25–22:44:04 UTC (6:39 min); stack build 3:48 min, gate 1:41 min |
+| Artifact `windows-cross-demo` | 5.8 MB, 25 files: `demo-stack.log` (`timer ticks: 150`, `paints: 150 (cairo errors: 0)`, `frames drawn: 150`, glib 2.80.4, cairo 1.18.0), `wine-demo.png` (1280×800, 47,831 bytes, valid PNG), `wine-demo.xwd`, `demo.exe` + 11 DLLs, nine build logs |
 
 That run was started on the branch head through the manual trigger, so both
 triggers are proven. Commits that only touch this documentation come after it;
-they leave `.github/` and `tools/` untouched, so the branch head runs the code
-this run tested.
+they leave `.github/` and `tools/` untouched (`git diff 1a11e54318 HEAD --
+.github tools` is empty), so the branch head runs the code this run tested.
 
 ## Repository layout (relevant parts)
 

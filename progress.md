@@ -13,7 +13,7 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 | — | Host-Umgebung (`tools/x-win/cross-env.sh`) | **fertig**, Syntax geprüft, Laufzeit ungetestet |
 | — | Stack-Builder (`tools/x-win/stack-build.sh`) | **fertig** (Tabelle + Modi geprüft, kein Vollbau) |
 | — | Lauffähige Anwendung gegen den Stack (`demo.exe`) | **fertig** — läuft unter Wine 10, Selbsttest und interaktiv |
-| — | CI auf GitHub Actions | **fertig** — grüner Lauf 47217239002 (`script checks` + `cross build and Wine run`, per `workflow_dispatch`) |
+| — | CI auf GitHub Actions | **fertig** — grüner Lauf 47219279502 (`script checks` + `cross build and Wine run`, per `workflow_dispatch`) |
 | M0 | Toolchain-Nachweis (posix, TLS, PE32+ Hello-World) | **fertig** (ohne root, per `apt-get download`) |
 | M1 | `./waf configure --dist-target=mingw` bis zur ersten Dep-Lücke | **nicht begonnen** |
 | M2 | Basis-Stack inkl. glib/gio | **fertig** |
@@ -23,22 +23,26 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
-### 2026-12-03 — CI läuft grün auf GitHub (Lauf 47217239002, workflow_dispatch)
+### 2026-12-03 — CI läuft grün auf GitHub (Lauf 47219279502, workflow_dispatch)
 
-**Belegt:** [Lauf 47217239002](https://github.com/kai1973i/ardour/actions/runs/47217239002)
+**Belegt:** [Lauf 47219279502](https://github.com/kai1973i/ardour/actions/runs/47219279502)
 auf `kai1973i/ardour`, Branch `freebuff/d9551aecddfb703f9be0886a`, Commit
-`9be2041326`, Event `workflow_dispatch` — der Lauf gehört zum Branch-Kopf, und
+`1a11e54318`, Event `workflow_dispatch` — der Lauf gehört zum Branch-Kopf, und
 zwar über den manuellen Trigger, nicht über den Push-Filter. Beide Jobs grün:
-`script checks` 22:25:51–22:26:25 UTC (34 s), `cross build and Wine run`
-22:25:50–22:33:48 UTC (7:58 min); darin Stack-Bau 22:26:16–22:31:57 (5:41 min),
-Gate 22:32:04–22:33:46 (1:42 min), Screenshot 0 s, Upload 1 s.
+`script checks` 22:37:25–22:37:58 UTC (33 s), `cross build and Wine run`
+22:37:25–22:44:04 UTC (6:39 min); darin Stack-Bau 22:38:23–22:42:11 (3:48 min),
+Gate 22:42:17–22:43:58 (1:41 min), Screenshot 0 s, Upload 3 s.
 
-**Artefakt `windows-cross-demo`** (5.841.842 Bytes, 25 Dateien) heruntergeladen
+**Artefakt `windows-cross-demo`** (5.842.230 Bytes, 25 Dateien) heruntergeladen
 und geprüft: `win-build/demo/demo-stack.log` mit `mode: self-test`, glib 2.80.4,
 cairo 1.18.0, 12 DLLs neben der Exe, `timer ticks: 150`, `paints: 150 (cairo
-errors: 0)`, `frames drawn: 150`; `wine-demo.png` (1280×800, 47.606 Bytes,
+errors: 0)`, `frames drawn: 150`; `wine-demo.png` (1280×800, 47.831 Bytes,
 PNG-Signatur geprüft) zeigt das Fenster mit der Sinuskurve; dazu `wine-demo.xwd`,
 `demo.exe` + 11 DLLs und neun Bauprotokolle unter `win-log/`.
+
+Der Doku-Commit, der diesen Absatz trägt, ändert nur `progress.md` und
+`WINDOWS-CROSSBUILD.md`; `git diff 1a11e54318 HEAD -- .github tools` ist leer,
+der Branch-Kopf läuft also genau den Code, den der Lauf geprüft hat.
 
 **Drei Fehler bis dahin, jeder am Log belegt:**
 
@@ -47,8 +51,9 @@ PNG-Signatur geprüft) zeigt das Fenster mit der Sinuskurve; dazu `wine-demo.xwd
    Workflows vom Default-Branch (`master`). Auslöser ist deshalb `push` auf alle
    Branches, der Pfadfilter bleibt. **Nachtrag:** nach den Push-Läufen nimmt
    GitHub den Workflow auch am Feature-Branch an — der Dispatch gegen
-   `ref=freebuff/d9551aecddfb703f9be0886a` startet Lauf 47217239002. Der Trigger
-   bleibt deklariert und ist spätestens mit dem Merge garantiert verfügbar.
+   `ref=freebuff/d9551aecddfb703f9be0886a` startet Läufe wie 47219279502. Der
+   Trigger bleibt deklariert und ist spätestens mit dem Merge garantiert
+   verfügbar.
 2. glib brach mit `Dependency 'intl' is required but not found` ab — Meson
    ignoriert `CPPFLAGS`/`LDFLAGS` im Cross-Build; `stack-build.sh` schreibt
    jetzt `c_args`/`cpp_args` und `c_link_args`/`cpp_link_args` ins Cross-File.
