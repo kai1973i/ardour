@@ -7,8 +7,10 @@ lives next to it.
 
 > The upstream project README is the file `README` (it only points at
 > ardour.org). This file adds the workspace overview, the setup and the map of
-> the documents below. `README-GITHUB.txt` still applies: a release tarball
-> without git tags cannot be configured.
+> the documents below; it is deliberately **not** called `README.md` so the
+> upstream `README` stays the repository's front page on GitHub.
+> `README-GITHUB.txt` still applies: a release tarball without git tags cannot
+> be configured.
 
 ## Status
 
@@ -25,6 +27,7 @@ lives next to it.
 
 | File | Purpose |
 |---|---|
+| `WINDOWS-CROSSBUILD.md` | This file: overview, host setup, build steps |
 | `AGENTS.md` | Binding rules for any agent working on the cross build (B1–B13) |
 | `ARCHITECTURE.md` | Build-time architecture: host layer, target stack, Waf tree, bundle |
 | `CONTRIBUTING.md` | Conventions, commit/branch workflow, review checklist |
@@ -36,7 +39,7 @@ lives next to it.
 | `doc/mainpage.md` | Source tree tour (upstream) |
 | `.github/copilot-instructions.md` | Upstream build/test/architecture notes |
 
-Language policy: `README`, `CONTRIBUTING`, `ARCHITECTURE` and `AGENTS` are
+Language policy: `WINDOWS-CROSSBUILD`, `CONTRIBUTING`, `ARCHITECTURE` and `AGENTS` are
 English to match the repository; the working notes (`PLAN`, `TODO`, `NOTES`,
 `progress`) are German, like the analysis document they belong to.
 
@@ -100,6 +103,7 @@ Release builds need `--optimize`; the Waf default is a debug build.
 ## Repository layout (relevant parts)
 
 ```text
+WINDOWS-CROSSBUILD.md      this overview (upstream README stays in README)
 AGENTS.md                  rules for cross-build work
 ARCHITECTURE.md            build-time architecture
 CONTRIBUTING.md            conventions and workflow

@@ -75,9 +75,31 @@ abgeleitet (Datei in Klammern); Läufe sind als solche markiert.
 - `wscript` Zeile 2 enthält einen Marker-Kommentar (`ANTHROPIC_MAGIC_STRING…`,
   Commit `01809b426c`). Für den Build wirkungslos; bleibt unangetastet.
 
-## Pins
+## Pin-Prüfung (2026-12-03)
 
-Die Versionen in der Stack-Tabelle (sobald `stack-build.sh` existiert) sind
-Startwerte aus dem Stand dieser Analyse. Sie sind **nicht** gegen die
-Upstream-Releases verifiziert; der erste `--fetch`-Lauf muss sie bestätigen und
-die SHA256 ergänzen.
+Alle 44 Quellen der Stack-Tabelle wurden geladen, mit `tar -tf` auf Lesbarkeit
+geprüft und mit SHA256 in `tools/x-win/stack-build.sh` hinterlegt;
+`stack-build.sh --fetch` verifiziert sie danach (Exit 0). Vier Quellen waren tot:
+
+| Bibliothek | Problem | Korrektur |
+|---|---|---|
+| `vamp-plugin-sdk` | `code.soundsoftware.ac.uk/attachments/...` antwortet nicht (Timeout) | Archiv-Tag `vamp-plugin-sdk-v2.10` von `github.com/vamp-plugins/vamp-plugin-sdk` |
+| `drmingw` | 0.9.9 existiert als Release, dort aber nur `.7z`-Binaries (404 auf `.tar.xz`) | Version 0.9.13, Quell-Archiv `archive/refs/tags/0.9.13.tar.gz` |
+| `lv2` | `download.drobilla.net/lv2-1.18.10.tar.xz` existiert nicht (dort nur alte 1.x-Releases) | Archiv-Tag `v1.18.10` von `github.com/lv2/lv2` |
+| `fontconfig` | `freedesktop.org` liefert dauerhaft HTTP 503 | `distfiles.macports.org/fontconfig/fontconfig-2.15.0.tar.xz` (gleiche Release-Version) |
+
+Weitere Befunde aus der Prüfung:
+
+- `vamp-plugin-sdk` bringt kein CMake/meson mit; die mingw-Makefiles liegen
+  unter `build/Makefile.mingw64`, eine `install`-Regel fehlt. Das Rezept baut
+  mit `TOOLPREFIX`, installiert Header, DLLs und Import-Libs und erzeugt die
+  `.pc` aus `pkgconfig/*.pc.in` (Platzhalter `%PREFIX%`). Das HostsdK-`.pc`
+  enthält `-ldl`, unter mingw nicht linkbar — wird beim Erzeugen entfernt.
+- Boost kommt von `archives.boost.io` (121 MB); laut `wscript` werden nur
+  Header gebraucht (`--boost-include`), `BOOST_WITH` steuert optionale Libs.
+- Portaudio-Quelle ist `pa_stable_v190700_20210406.tgz`; die Version bleibt
+  deshalb `v190700_20210406` in der Tabelle.
+- GitHub-Archiv-URLs (`archive/refs/tags/...`) sind inhaltlich stabil, aber
+  ohne offizielle Checksummen; die gepinnten SHA256 sind selbst berechnet.
+- `fontconfig` ist der einzige Pin, der nicht von der offiziellen
+  Release-Seite kommt; bei Rückkehr von freedesktop.org URL und Summe prüfen.

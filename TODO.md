@@ -10,8 +10,8 @@ wandert nach `progress.md`. Details zu jedem Punkt in `PLAN.md`/`NOTES.md`.
       Argumente), Modi `--plan`, `--list`, `--fetch`, `--build`, `--all`,
       Meson-Cross-File, Log pro Bibliothek, Abbruch bei fehlender Prüfsumme.
 - [x] `tools/x-win/cross-env.sh` ausführbar machen (`chmod +x`).
-- [ ] Pins gegen die Upstream-Releases verifizieren (Download-URLs, Versionen)
-      und SHA256 eintragen.
+- [x] Pins gegen die Upstream-Releases verifizieren (Download-URLs, Versionen)
+      und SHA256 eintragen (2026-12-03, siehe `NOTES.md`).
 - [x] Änderungen committen (`AGENTS.md`, `cross-env.sh`, `stack-build.sh`,
       Dokumente).
 
@@ -39,6 +39,9 @@ wandert nach `progress.md`. Details zu jedem Punkt in `PLAN.md`/`NOTES.md`.
       serd/sord/sratom, lilv, lv2, boost (Header).
 - [ ] Optional entscheiden: libusb, libwebsockets, JACK, aubio.
 - [ ] Dr. Mingw klären (selbst bauen / MSYS2-Paket / `--no-dr-mingw`).
+- [ ] Sonderrezepte beim ersten Lauf validieren: `vamp-plugin-sdk`
+      (`build/Makefile.mingw64`, `.pc`-Erzeugung), `boost` (`b2`-Aufruf),
+      `glib` (native Werkzeuge im Host-Prefix).
 
 ## Ardour
 
@@ -59,7 +62,7 @@ wandert nach `progress.md`. Details zu jedem Punkt in `PLAN.md`/`NOTES.md`.
 
 ## Dokumentation
 
-- [x] `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`,
+- [x] `AGENTS.md`, `WINDOWS-CROSSBUILD.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`,
       `PLAN.md`, `TODO.md`, `NOTES.md`, `progress.md`.
 - [ ] Nach jedem Meilenstein `progress.md` fortschreiben.
 - [ ] Abweichungen und Fremdpaches in `NOTES.md` festhalten.

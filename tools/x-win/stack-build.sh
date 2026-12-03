@@ -4,9 +4,10 @@
 # Linux -> Windows x86_64 cross build of Ardour.
 #
 # This is scaffolding: it pins the library order, sources and build recipes so
-# the work is reproducible. It does NOT prove that any recipe works - no full
-# build has been run yet. Expect to adjust configure/meson arguments while
-# walking through the milestones in PLAN.md.
+# the work is reproducible. Versions, URLs and checksums were verified against
+# upstream on 2026-12-03 (NOTES.md, "Pin-Pruefung"); no build has been run yet.
+# Expect to adjust configure/meson arguments while walking through the
+# milestones in PLAN.md.
 #
 #   tools/x-win/stack-build.sh                 # --plan: print the pinned order
 #   tools/x-win/stack-build.sh --list          # names, versions and sources
@@ -62,61 +63,62 @@ EOF
 # kind: required (part of --all), optional (only when named explicitly)
 # build system: autotools, meson, cmake, waf, custom
 #
-# The pins are start values (see NOTES.md) and carry no checksum yet; fill the
-# sha256 column on the first --fetch and then drop --allow-unpinned.
+# Pins were checked against the upstream releases on 2026-12-03 and the
+# sha256 column holds the checksum of the archive as fetched. Keep both in the
+# same commit when bumping a pin (CONTRIBUTING.md).
 # ---------------------------------------------------------------------------
 libraries() {
 	cat <<'TABLE'
 # -- base: C runtime support and GLib -------------------------------------
-zlib|1.3.1|cmake|base|required|https://zlib.net/fossils/zlib-1.3.1.tar.gz||-DZLIB_BUILD_EXAMPLES=OFF
-libffi|3.4.6|autotools|base|required|https://github.com/libffi/libffi/releases/download/v3.4.6/libffi-3.4.6.tar.gz||
-pcre2|10.44|cmake|base|required|https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.44/pcre2-10.44.tar.bz2||-DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_JIT=ON -DPCRE2_BUILD_TESTS=OFF
-libiconv|1.17|autotools|base|required|https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.17.tar.gz||
-gettext|0.22.5|autotools|base|required|https://ftp.gnu.org/pub/gnu/gettext/gettext-0.22.5.tar.gz||--disable-java --disable-csharp --disable-rpath --without-emacs
-expat|2.6.3|cmake|base|required|https://github.com/libexpat/libexpat/releases/download/R_2_6_3/expat-2.6.3.tar.gz||-DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF
-libxml2|2.13.4|autotools|base|required|https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.4.tar.xz||--without-python --without-lzma
-glib|2.80.4|meson|base|required|https://download.gnome.org/sources/glib/2.80/glib-2.80.4.tar.xz||-Dtests=false -Dinstalled_tests=false -Ddocumentation=false -Dman=false -Dselinux=disabled -Dlibmount=disabled
+zlib|1.3.1|cmake|base|required|https://zlib.net/fossils/zlib-1.3.1.tar.gz|9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23|-DZLIB_BUILD_EXAMPLES=OFF
+libffi|3.4.6|autotools|base|required|https://github.com/libffi/libffi/releases/download/v3.4.6/libffi-3.4.6.tar.gz|b0dea9df23c863a7a50e825440f3ebffabd65df1497108e5d437747843895a4e|
+pcre2|10.44|cmake|base|required|https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.44/pcre2-10.44.tar.bz2|d34f02e113cf7193a1ebf2770d3ac527088d485d4e047ed10e5d217c6ef5de96|-DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_JIT=ON -DPCRE2_BUILD_TESTS=OFF
+libiconv|1.17|autotools|base|required|https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.17.tar.gz|8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313|
+gettext|0.22.5|autotools|base|required|https://ftp.gnu.org/pub/gnu/gettext/gettext-0.22.5.tar.gz|ec1705b1e969b83a9f073144ec806151db88127f5e40fe5a94cb6c8fa48996a0|--disable-java --disable-csharp --disable-rpath --without-emacs
+expat|2.6.3|cmake|base|required|https://github.com/libexpat/libexpat/releases/download/R_2_6_3/expat-2.6.3.tar.gz|17aa6cfc5c4c219c09287abfc10bc13f0c06f30bb654b28bfe6f567ca646eb79|-DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF
+libxml2|2.13.4|autotools|base|required|https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.4.tar.xz|65d042e1c8010243e617efb02afda20b85c2160acdbfbcb5b26b80cec6515650|--without-python --without-lzma
+glib|2.80.4|meson|base|required|https://download.gnome.org/sources/glib/2.80/glib-2.80.4.tar.xz|24e029c5dfc9b44e4573697adf33078a9827c48938555004b3b9096fa4ea034f|-Dtests=false -Dinstalled_tests=false -Ddocumentation=false -Dman=false -Dselinux=disabled -Dlibmount=disabled
 # -- graphics: what ytk/ydk/ydk-pixbuf need -------------------------------
-libpng|1.6.43|cmake|graphics|required|https://download.sourceforge.net/libpng/libpng-1.6.43.tar.gz||-DPNG_SHARED=ON -DPNG_STATIC=OFF -DPNG_TESTS=OFF
-libjpeg-turbo|3.0.3|cmake|graphics|required|https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.0.3/libjpeg-turbo-3.0.3.tar.gz||-DENABLE_SHARED=ON -DENABLE_STATIC=OFF
-freetype|2.13.3|cmake|graphics|required|https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz||-DBUILD_SHARED_LIBS=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_BROTLI=ON
-harfbuzz|9.0.0|meson|graphics|required|https://github.com/harfbuzz/harfbuzz/releases/download/9.0.0/harfbuzz-9.0.0.tar.xz||-Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dicu=disabled
-fribidi|1.0.15|meson|graphics|required|https://github.com/fribidi/fribidi/releases/download/v1.0.15/fribidi-1.0.15.tar.xz||-Ddocs=false -Dbin=false -Dtests=false
-fontconfig|2.15.0|meson|graphics|required|https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.15.0.tar.xz||-Dtests=disabled -Dtools=disabled
-pixman|0.43.4|meson|graphics|required|https://cairographics.org/releases/pixman-0.43.4.tar.gz||-Dtests=disabled -Ddemos=disabled
-cairo|1.18.0|meson|graphics|required|https://cairographics.org/releases/cairo-1.18.0.tar.xz||-Dxlib=disabled -Dxcb=disabled -Dwin32=enabled -Dtests=disabled
-pango|1.54.0|meson|graphics|required|https://download.gnome.org/sources/pango/1.54/pango-1.54.0.tar.xz||-Dintrospection=disabled -Dbuild-testsuite=false -Dbuild-examples=false
+libpng|1.6.43|cmake|graphics|required|https://download.sourceforge.net/libpng/libpng-1.6.43.tar.gz|e804e465d4b109b5ad285a8fb71f0dd3f74f0068f91ce3cdfde618180c174925|-DPNG_SHARED=ON -DPNG_STATIC=OFF -DPNG_TESTS=OFF
+libjpeg-turbo|3.0.3|cmake|graphics|required|https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.0.3/libjpeg-turbo-3.0.3.tar.gz|343e789069fc7afbcdfe44dbba7dbbf45afa98a15150e079a38e60e44578865d|-DENABLE_SHARED=ON -DENABLE_STATIC=OFF
+freetype|2.13.3|cmake|graphics|required|https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz|0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289|-DBUILD_SHARED_LIBS=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_BROTLI=ON
+harfbuzz|9.0.0|meson|graphics|required|https://github.com/harfbuzz/harfbuzz/releases/download/9.0.0/harfbuzz-9.0.0.tar.xz|a41b272ceeb920c57263ec851604542d9ec85ee3030506d94662067c7b6ab89e|-Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dicu=disabled
+fribidi|1.0.15|meson|graphics|required|https://github.com/fribidi/fribidi/releases/download/v1.0.15/fribidi-1.0.15.tar.xz|0bbc7ff633bfa208ae32d7e369cf5a7d20d5d2557a0b067c9aa98bcbf9967587|-Ddocs=false -Dbin=false -Dtests=false
+fontconfig|2.15.0|meson|graphics|required|https://distfiles.macports.org/fontconfig/fontconfig-2.15.0.tar.xz|63a0658d0e06e0fa886106452b58ef04f21f58202ea02a94c39de0d3335d7c0e|-Dtests=disabled -Dtools=disabled
+pixman|0.43.4|meson|graphics|required|https://cairographics.org/releases/pixman-0.43.4.tar.gz|a0624db90180c7ddb79fc7a9151093dc37c646d8c38d3f232f767cf64b85a226|-Dtests=disabled -Ddemos=disabled
+cairo|1.18.0|meson|graphics|required|https://cairographics.org/releases/cairo-1.18.0.tar.xz|243a0736b978a33dee29f9cca7521733b78a65b5418206fef7bd1c3d4cf10b64|-Dxlib=disabled -Dxcb=disabled -Dwin32=enabled -Dtests=disabled
+pango|1.54.0|meson|graphics|required|https://download.gnome.org/sources/pango/1.54/pango-1.54.0.tar.xz|8a9eed75021ee734d7fc0fdf3a65c3bba51dfefe4ae51a9b414a60c70b2d1ed8|-Dintrospection=disabled -Dbuild-testsuite=false -Dbuild-examples=false
 # -- bindings: C++ layer used by Ardour's ytkmm/ydkmm --------------------
-libsigc++|2.12.1|meson|bindings|required|https://download.gnome.org/sources/libsigc++/2.12/libsigc++-2.12.1.tar.xz||-Dbuild-examples=false -Dbuild-tests=false -Dmaintainer-mode=false
-glibmm|2.66.5|meson|bindings|required|https://download.gnome.org/sources/glibmm/2.66/glibmm-2.66.5.tar.xz||-Dbuild-examples=false -Dbuild-tests=false -Dbuild-documentation=false
-cairomm|1.14.5|meson|bindings|required|https://cairographics.org/releases/cairomm-1.14.5.tar.xz||-Dbuild-examples=false -Dbuild-tests=false -Dbuild-documentation=false
-pangomm|2.46.4|meson|bindings|required|https://download.gnome.org/sources/pangomm/2.46/pangomm-2.46.4.tar.xz||-Dbuild-examples=false -Dbuild-tests=false -Dbuild-documentation=false
-boost|1.86.0|custom|bindings|required|https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2||
+libsigc++|2.12.1|meson|bindings|required|https://download.gnome.org/sources/libsigc++/2.12/libsigc++-2.12.1.tar.xz|a9dbee323351d109b7aee074a9cb89ca3e7bcf8ad8edef1851f4cf359bd50843|-Dbuild-examples=false -Dbuild-tests=false -Dmaintainer-mode=false
+glibmm|2.66.5|meson|bindings|required|https://download.gnome.org/sources/glibmm/2.66/glibmm-2.66.5.tar.xz|7b384662dd6ec3b86c0570331d32af05db2bd99a791602b767b4a0b2566ec149|-Dbuild-examples=false -Dbuild-tests=false -Dbuild-documentation=false
+cairomm|1.14.5|meson|bindings|required|https://cairographics.org/releases/cairomm-1.14.5.tar.xz|70136203540c884e89ce1c9edfb6369b9953937f6cd596d97c78c9758a5d48db|-Dbuild-examples=false -Dbuild-tests=false -Dbuild-documentation=false
+pangomm|2.46.4|meson|bindings|required|https://download.gnome.org/sources/pangomm/2.46/pangomm-2.46.4.tar.xz|b92016661526424de4b9377f1512f59781f41fb16c9c0267d6133ba1cd68db22|-Dbuild-examples=false -Dbuild-tests=false -Dbuild-documentation=false
+boost|1.86.0|custom|bindings|required|https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2|1bed88e40401b2cb7a1f76d4bab499e352fa4d0c5f31c0dbae64e24d34d7513b|
 # -- audio: I/O and file formats ------------------------------------------
-libogg|1.3.5|cmake|audio|required|https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.xz||-DBUILD_TESTING=OFF
-libvorbis|1.3.7|cmake|audio|required|https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz||-DBUILD_TESTING=OFF
-flac|1.4.3|cmake|audio|required|https://downloads.xiph.org/releases/flac/flac-1.4.3.tar.xz||-DBUILD_TESTING=OFF -DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OGG=ON
-libsndfile|1.2.2|cmake|audio|required|https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz||-DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF
-libsamplerate|0.2.2|cmake|audio|required|https://github.com/libsndfile/libsamplerate/releases/download/0.2.2/libsamplerate-0.2.2.tar.xz||-DBUILD_TESTING=OFF
-fftw|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz||--disable-fortran --enable-shared --disable-static
-taglib|1.13.1|cmake|audio|required|https://github.com/taglib/taglib/releases/download/v1.13.1/taglib-1.13.1.tar.gz||-DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF
-libarchive|3.7.7|cmake|audio|required|https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.xz||-DENABLE_TEST=OFF -DENABLE_OPENSSL=OFF
-curl|8.10.1|cmake|audio|required|https://curl.se/download/curl-8.10.1.tar.xz||-DCURL_USE_SCHANNEL=ON -DCURL_DISABLE_LDAP=ON -DUSE_NGHTTP2=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF
-liblo|0.32|cmake|audio|required|https://github.com/radarsat1/liblo/releases/download/0.32/liblo-0.32.tar.gz||-DBUILD_TESTING=OFF
+libogg|1.3.5|cmake|audio|required|https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.xz|c4d91be36fc8e54deae7575241e03f4211eb102afb3fc0775fbbc1b740016705|-DBUILD_TESTING=OFF
+libvorbis|1.3.7|cmake|audio|required|https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz|b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b|-DBUILD_TESTING=OFF
+flac|1.4.3|cmake|audio|required|https://downloads.xiph.org/releases/flac/flac-1.4.3.tar.xz|6c58e69cd22348f441b861092b825e591d0b822e106de6eb0ee4d05d27205b70|-DBUILD_TESTING=OFF -DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OGG=ON
+libsndfile|1.2.2|cmake|audio|required|https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz|3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e|-DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF
+libsamplerate|0.2.2|cmake|audio|required|https://github.com/libsndfile/libsamplerate/releases/download/0.2.2/libsamplerate-0.2.2.tar.xz|3258da280511d24b49d6b08615bbe824d0cacc9842b0e4caf11c52cf2b043893|-DBUILD_TESTING=OFF
+fftw|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static
+taglib|1.13.1|cmake|audio|required|https://github.com/taglib/taglib/releases/download/v1.13.1/taglib-1.13.1.tar.gz|c8da2b10f1bfec2cd7dbfcd33f4a2338db0765d851a50583d410bacf055cfd0b|-DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF
+libarchive|3.7.7|cmake|audio|required|https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.xz|879acd83c3399c7caaee73fe5f7418e06087ab2aaf40af3e99b9e29beb29faee|-DENABLE_TEST=OFF -DENABLE_OPENSSL=OFF
+curl|8.10.1|cmake|audio|required|https://curl.se/download/curl-8.10.1.tar.xz|73a4b0e99596a09fa5924a4fb7e4b995a85fda0d18a2c02ab9cf134bebce04ee|-DCURL_USE_SCHANNEL=ON -DCURL_DISABLE_LDAP=ON -DUSE_NGHTTP2=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF
+liblo|0.32|cmake|audio|required|https://github.com/radarsat1/liblo/releases/download/0.32/liblo-0.32.tar.gz|5df05f2a0395fc5ac90f6b538b8c82bb21941406fd1a70a765c7336a47d70208|-DBUILD_TESTING=OFF
 # -- plugins: LV2/Vamp/Aubio/resampling --------------------------------
-vamp-plugin-sdk|2.10|custom|plugins|required|https://code.soundsoftware.ac.uk/attachments/download/2919/vamp-plugin-sdk-2.10.tar.gz||
-rubberband|3.3.0|meson|plugins|required|https://github.com/breakfastquay/rubberband/archive/refs/tags/v3.3.0.tar.gz||-Dfftw=yes -Dresampler=libsamplerate -Dladspa=disabled -Dvamp=disabled -Dstatic=disabled -Dcmdline=disabled -Dtests=disabled
-serd|0.32.2|meson|plugins|required|https://download.drobilla.net/serd-0.32.2.tar.xz||-Dtests=disabled -Dtools=disabled -Ddocs=disabled
-sord|0.16.16|meson|plugins|required|https://download.drobilla.net/sord-0.16.16.tar.xz||-Dtests=disabled -Dtools=disabled -Ddocs=disabled
-sratom|0.6.16|meson|plugins|required|https://download.drobilla.net/sratom-0.6.16.tar.xz||-Dtests=disabled -Ddocs=disabled
-lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz||-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Ddocs=disabled
-lv2|1.18.10|meson|plugins|required|https://download.drobilla.net/lv2-1.18.10.tar.xz||-Dplugins=disabled -Dtests=disabled -Ddocs=disabled
-portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz||-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
+vamp-plugin-sdk|2.10|custom|plugins|required|https://github.com/vamp-plugins/vamp-plugin-sdk/archive/refs/tags/vamp-plugin-sdk-v2.10.tar.gz|b552bc91817294c7f90ea07d70938642ebf15d5e3bafc81cf7d55efab9995399|
+rubberband|3.3.0|meson|plugins|required|https://github.com/breakfastquay/rubberband/archive/refs/tags/v3.3.0.tar.gz|2bb837fe00932442ca90e185af8a468f7591df0c002b4a9e27a1bced1563ac84|-Dfftw=yes -Dresampler=libsamplerate -Dladspa=disabled -Dvamp=disabled -Dstatic=disabled -Dcmdline=disabled -Dtests=disabled
+serd|0.32.2|meson|plugins|required|https://download.drobilla.net/serd-0.32.2.tar.xz|df7dc2c96f2ba1decfd756e458e061ded7d8158d255554e7693483ac0963c56b|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
+sord|0.16.16|meson|plugins|required|https://download.drobilla.net/sord-0.16.16.tar.xz|257f876d756143da02ee84c9260af93559d6249dd87f317e70ab5fffcc975fd0|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
+sratom|0.6.16|meson|plugins|required|https://download.drobilla.net/sratom-0.6.16.tar.xz|71c157991183e53d0555393bb4271c75c9b5f5dab74a5ef22f208bb22de322c4|-Dtests=disabled -Ddocs=disabled
+lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz|912f9d025a6b5d96244d8dc51e75dbfc6793e39876b53c196dba1662308db7f0|-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Ddocs=disabled
+lv2|1.18.10|meson|plugins|required|https://github.com/lv2/lv2/archive/refs/tags/v1.18.10.tar.gz|250a9a213551795f7f11ea44ae1013a1a9ee2dbb910dc2616a954797bd0e272f|-Dplugins=disabled -Dtests=disabled -Ddocs=disabled
+portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz|47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def|-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
 # -- optional: only when named explicitly ------------------------------
-aubio|0.4.9|waf|plugins|optional|https://aubio.org/pub/aubio-0.4.9.tar.bz2||--disable-docs
-libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2||--disable-udev --disable-tests-build
-libwebsockets|4.3.3|cmake|plugins|optional|https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.3.3.tar.gz||-DLWS_WITH_SSL=OFF -DLWS_WITHOUT_TESTAPPS=ON -DLWS_WITH_STATIC=OFF -DLWS_WITH_MINIMAL_EXAMPLES=OFF
-drmingw|0.9.9|cmake|plugins|optional|https://github.com/jrfonseca/drmingw/releases/download/0.9.9/drmingw-0.9.9.tar.xz||
+aubio|0.4.9|waf|plugins|optional|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs
+libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2|ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575|--disable-udev --disable-tests-build
+libwebsockets|4.3.3|cmake|plugins|optional|https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.3.3.tar.gz|6fd33527b410a37ebc91bb64ca51bdabab12b076bc99d153d7c5dd405e4bdf90|-DLWS_WITH_SSL=OFF -DLWS_WITHOUT_TESTAPPS=ON -DLWS_WITH_STATIC=OFF -DLWS_WITH_MINIMAL_EXAMPLES=OFF
+drmingw|0.9.13|cmake|plugins|optional|https://github.com/jrfonseca/drmingw/archive/refs/tags/0.9.13.tar.gz|a5c0c10734ba1faa238564821ed04724cee6c8206064c65abc42b58488af54b9|
 TABLE
 }
 
@@ -368,15 +370,29 @@ EOF
 		toolset=gcc "${with[@]}" install
 }
 
-# vamp-plugin-sdk has no CMake/meson build; its Makefile.mingw expects the
-# toolchain in the environment. Verify the variables on the first real run.
+# vamp-plugin-sdk has no CMake/meson build and its mingw makefile has no
+# install target: build with build/Makefile.mingw64, then install headers,
+# import libraries and DLLs by hand and generate the pkg-config files from
+# pkgconfig/*.pc.in (placeholder %PREFIX%). The hostsdk .pc adds -ldl, which
+# mingw does not have, so it is stripped here.
 build_vamp_sdk() {
-	[ -f Makefile.mingw ] \
-		|| cross_die "vamp-plugin-sdk: no Makefile.mingw here; add a recipe (NOTES.md)"
+	local mk=build/Makefile.mingw64 pc
 
-	make -f Makefile.mingw -j"$CROSS_JOBS" install \
-		CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" \
-		PREFIX="$WIN_STACK_PREFIX"
+	[ -f "$mk" ] || cross_die "vamp-plugin-sdk: $mk missing in $(pwd)"
+
+	make -f "$mk" -j"$CROSS_JOBS" TOOLPREFIX="$CROSS_TRIPLET-"
+
+	install -d "$WIN_STACK_PREFIX/include" \
+	           "$WIN_STACK_PREFIX/lib/pkgconfig" \
+	           "$WIN_STACK_PREFIX/bin"
+	cp -R vamp vamp-sdk vamp-hostsdk "$WIN_STACK_PREFIX/include/"
+	install -m 644 libvamp-sdk.dll.a libvamp-hostsdk.dll.a "$WIN_STACK_PREFIX/lib/"
+	install -m 755 libvamp-sdk.dll libvamp-hostsdk.dll "$WIN_STACK_PREFIX/bin/"
+
+	for pc in vamp vamp-sdk vamp-hostsdk; do
+		sed -e "s|%PREFIX%|$WIN_STACK_PREFIX|g" -e 's| -ldl||' \
+			"pkgconfig/$pc.pc.in" > "$WIN_STACK_PREFIX/lib/pkgconfig/$pc.pc"
+	done
 }
 
 run_buildsystem() {

@@ -21,6 +21,34 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
+### 2026-12-03 — Pins geprüft, SHA256 ergänzt, README umbenannt
+
+**Erledigt**
+
+- Alle 44 Quellen der Stack-Tabelle geladen (außerhalb des Repos, `/tmp`),
+  Archivintegrität mit `tar -tf` geprüft, SHA256 in
+  `tools/x-win/stack-build.sh` eingetragen.
+- Vier tote bzw. falsche Quellen korrigiert: `vamp-plugin-sdk`
+  (soundsoftware.ac.uk antwortet nicht → GitHub-Archiv-Tag), `drmingw`
+  0.9.9 → 0.9.13 (Release liefert nur `.7z`-Binaries), `lv2` 1.18.10
+  (drobilla-Pfad existiert nicht → GitHub-Tag), `fontconfig`
+  (freedesktop.org dauerhaft 503 → MacPorts-Distfile derselben Version).
+- `build_vamp_sdk` korrigiert: `build/Makefile.mingw64` mit `TOOLPREFIX`,
+  manuelle Installation von Headern/DLLs/Import-Libs, `.pc` aus den
+  `%PREFIX%`-Templates, `-ldl` entfernt.
+- `README.md` → `WINDOWS-CROSSBUILD.md` umbenannt, damit der Upstream-`README`
+  die Startseite bleibt; Verweise in den Dokumenten angepasst.
+
+**Nachweise**
+
+- `stack-build.sh --fetch` gegen den bereits geladenen Quell-Cache: Exit 0,
+  alle 44 Prüfsummen stimmen (bei Abweichung bricht das Skript ab).
+- `shellcheck -x` 0.10.0 über beide Skripte: keine Befunde.
+- `--plan` nach dem Tabellen-Umbau: 44 Zeilen, Fußzeile korrekt.
+
+**Offen** — siehe `TODO.md`: Rezepte sind noch nicht real gebaut, besonders
+`vamp-plugin-sdk`, `boost` und `glib` (Host-Werkzeuge).
+
 ### 2026-12-03 — Analyse, Regelwerk, Dokumentation
 
 **Erledigt**
@@ -40,7 +68,7 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
   Pflicht/optional, URL, SHA256-Feld, Argumente), Modi `--plan`, `--list`,
   `--fetch`, `--build`, `--all` (nur mit `--confirm-all`), Meson-Cross-File,
   Log pro Bibliothek.
-- Dokumentationsgerüst angelegt: `README.md`, `ARCHITECTURE.md`,
+- Dokumentationsgerüst angelegt: `WINDOWS-CROSSBUILD.md`, `ARCHITECTURE.md`,
   `CONTRIBUTING.md`, `PLAN.md`, `TODO.md`, `NOTES.md`, `progress.md`.
 
 **Befunde**
@@ -63,7 +91,7 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
   selbst gebautem Stack. Variante B (MSYS2-Pakete ohne MSYS2-Shell) verworfen,
   weil UCRT-Pakete mit libstdc++ gebaut sind und es dafür keine passende
   Linux-Cross-Toolchain gibt; MSVC und „Toolchain unter Wine“ verworfen.
-- Dokumente: projektseitig Englisch (`README`, `CONTRIBUTING`, `ARCHITECTURE`,
+- Dokumente: projektseitig Englisch (`WINDOWS-CROSSBUILD`, `CONTRIBUTING`, `ARCHITECTURE`,
   `AGENTS`), Arbeitsnotizen Deutsch.
 
 **Nachweise**
