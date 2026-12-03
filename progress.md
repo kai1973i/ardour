@@ -13,6 +13,7 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 | — | Host-Umgebung (`tools/x-win/cross-env.sh`) | **fertig**, Syntax geprüft, Laufzeit ungetestet |
 | — | Stack-Builder (`tools/x-win/stack-build.sh`) | **fertig** (Tabelle + Modi geprüft, kein Vollbau) |
 | — | Lauffähige Anwendung gegen den Stack (`demo.exe`) | **fertig** — läuft unter Wine 10, Selbsttest und interaktiv |
+| — | CI auf GitHub Actions | **fertig** — grüner Lauf 47213585106 (`script checks` + `cross build and Wine run`) |
 | M0 | Toolchain-Nachweis (posix, TLS, PE32+ Hello-World) | **fertig** (ohne root, per `apt-get download`) |
 | M1 | `./waf configure --dist-target=mingw` bis zur ersten Dep-Lücke | **nicht begonnen** |
 | M2 | Basis-Stack inkl. glib/gio | **fertig** |
@@ -21,6 +22,38 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 | M5 | Vollbau, Bundle, Nachweise | **nicht begonnen** |
 
 ## Verlauf
+
+### 2026-12-03 — CI läuft grün auf GitHub (Lauf 47213585106)
+
+**Belegt:** [Lauf 47213585106](https://github.com/kai1973i/ardour/actions/runs/47213585106)
+auf `kai1973i/ardour`, Branch `freebuff/d9551aecddfb703f9be0886a`, Commit
+`e4643e59ee`, Event `push`. Beide Jobs grün: `script checks` 22:05:07–22:05:25
+UTC (18 s), `cross build and Wine run` 22:05:07–22:12:06 UTC (7:00 min); darin
+Stack-Bau 22:06:12–22:10:13 (4:01 min), Gate 22:10:18–22:11:59 (1:41 min),
+Screenshot 1 s, Upload 2 s.
+
+**Artefakt `windows-cross-demo`** (5.841.805 Bytes) geöffnet und geprüft:
+`win-build/demo/demo-stack.log` mit `mode: self-test`, glib 2.80.4, cairo
+1.18.0, 12 DLLs neben der Exe, `timer ticks: 150`, `paints: 150 (cairo errors:
+0)`, `frames drawn: 150`; `wine-demo.png` (1280×800, 47.831 Bytes) zeigt das
+Fenster mit der Sinuskurve; dazu `wine-demo.xwd`, `demo.exe` + 11 DLLs und neun
+Bauprotokolle unter `win-log/`.
+
+**Drei Fehler bis dahin, jeder am Log belegt:**
+
+1. `workflow_dispatch` meldet „Workflow 'windows-cross-demo.yml' not found“:
+   GitHub registriert Workflows nur vom Default-Branch (`master`), der hier
+   nicht beschrieben wird. Auslöser ist deshalb `push` auf alle Branches, der
+   Pfadfilter bleibt.
+2. glib brach mit `Dependency 'intl' is required but not found` ab — Meson
+   ignoriert `CPPFLAGS`/`LDFLAGS` im Cross-Build; `stack-build.sh` schreibt
+   jetzt `c_args`/`cpp_args` und `c_link_args`/`cpp_link_args` ins Cross-File.
+3. Das Gate brach nach exakt 300 s ab: im leeren Prefix hängt Wine 10 in
+   `rundll32 setupapi,InstallHinfSection ... wine.inf` und startet die Anwendung
+   nie. `verify-demo-run.sh` macht jetzt einen begrenzten Warm-up
+   (`timeout 90 wine64 wineboot -u`, danach `wineserver -k`); anschließend läuft
+   der Selbsttest in rund 3 s. Lokal gegen ein leeres Prefix reproduziert und
+   mit demselben Skript behoben.
 
 ### 2026-12-03 — CI für den Windows-Cross-Build (GitHub Actions)
 
@@ -56,7 +89,7 @@ Exit 1
 ```
 
 Das Workflow-YAML ist mit PyYAML geparst (zwei Jobs, zehn Schritte im
-`demo`-Job); einen echten GitHub-Runner-Lauf gab es auf diesem Host nicht.
+`demo`-Job); der echte Runner-Lauf steht im Eintrag darüber.
 
 ### 2026-12-03 — `demo.exe` läuft wirklich (Wine 10, Xvfb)
 

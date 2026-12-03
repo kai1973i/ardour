@@ -229,9 +229,29 @@ window is up; the workflow converts it to `wine-demo.png` and uploads it with
 the log, the exe and the DLLs as `windows-cross-demo`.
 
 Scope: the workflow builds only the subset the demo needs and does not run
-`./waf configure`; the Ardour stack (M3/M4) is not part of it. Trigger is a
-push or pull request to `master` that touches `tools/x-win/**`, plus
-`workflow_dispatch`.
+`./waf configure`; the Ardour stack (M3/M4) is not part of it.
+
+Trigger is a push to any branch that touches `tools/x-win/**` or the workflow
+file itself, plus a pull request against `master`. `workflow_dispatch` cannot
+fire while the workflow exists only on a feature branch: GitHub registers
+workflows from the default branch alone, a dispatch attempt answers
+`Workflow 'windows-cross-demo.yml' not found`. The push trigger exists for that
+reason.
+
+A fresh Wine prefix cannot be used directly. In an empty prefix Wine 10 hangs
+in `rundll32 setupapi,InstallHinfSection ... wine.inf` for minutes and never
+starts the application, so `verify-demo-run.sh` first spends a bounded warm-up
+(`timeout 90 wine64 wineboot -u`, then `wineserver -k`) and only then runs the
+demo; the prefix is usable long before `wineboot` returns.
+
+The workflow is proven by a real run, not only by a local one:
+
+| | |
+|---|---|
+| Run | [47213585106](https://github.com/kai1973i/ardour/actions/runs/47213585106) on `kai1973i/ardour`, commit `e4643e59ee`, event `push` |
+| `script checks` | success, 22:05:07–22:05:25 UTC (18 s) |
+| `cross build and Wine run` | success, 22:05:07–22:12:06 UTC (7:00 min); stack build 4:01 min, gate 1:41 min |
+| Artifact `windows-cross-demo` | 5.8 MB: `demo-stack.log` (`timer ticks: 150`, `paints: 150 (cairo errors: 0)`, `frames drawn: 150`, glib 2.80.4, cairo 1.18.0), `wine-demo.png` (1280×800), `wine-demo.xwd`, `demo.exe` + 11 DLLs, nine build logs |
 
 ## Repository layout (relevant parts)
 
