@@ -134,7 +134,11 @@ portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/ar
 aubio|0.4.9|waf|plugins|optional|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs
 libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2|ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575|--disable-udev --disable-tests-build
 libwebsockets|4.3.3|cmake|plugins|optional|https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.3.3.tar.gz|6fd33527b410a37ebc91bb64ca51bdabab12b076bc99d153d7c5dd405e4bdf90|-DLWS_WITH_SSL=OFF -DLWS_WITHOUT_TESTAPPS=ON -DLWS_WITH_STATIC=OFF -DLWS_WITH_MINIMAL_EXAMPLES=OFF
-drmingw|0.9.13|cmake|plugins|optional|https://github.com/jrfonseca/drmingw/archive/refs/tags/0.9.13.tar.gz|a5c0c10734ba1faa238564821ed04724cee6c8206064c65abc42b58488af54b9|
+# Dr. Mingw needs a win32-thread toolchain (its cmake stops with "Win32 threads
+# required", because it does not want the libwinpthread dependency), so this one
+# library is built with the win32 variant of the same gcc. Its C ABI exports are
+# what Ardour links against, so the posix stack is unaffected.
+drmingw|0.9.13|cmake|plugins|optional|https://github.com/jrfonseca/drmingw/archive/refs/tags/0.9.13.tar.gz|a5c0c10734ba1faa238564821ed04724cee6c8206064c65abc42b58488af54b9|-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-win32 -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-win32
 TABLE
 }
 
