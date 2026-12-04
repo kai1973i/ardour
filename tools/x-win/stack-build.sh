@@ -123,7 +123,7 @@ liblo|0.32|autotools|audio|required|https://github.com/radarsat1/liblo/releases/
 # -- plugins: LV2/Vamp/Aubio/resampling --------------------------------
 vamp-plugin-sdk|2.10|custom|plugins|required|https://github.com/vamp-plugins/vamp-plugin-sdk/archive/refs/tags/vamp-plugin-sdk-v2.10.tar.gz|b552bc91817294c7f90ea07d70938642ebf15d5e3bafc81cf7d55efab9995399|
 rubberband|3.3.0|meson|plugins|required|https://github.com/breakfastquay/rubberband/archive/refs/tags/v3.3.0.tar.gz|2bb837fe00932442ca90e185af8a468f7591df0c002b4a9e27a1bced1563ac84|-Dfft=fftw -Dresampler=libsamplerate -Dladspa=disabled -Dvamp=disabled -Dcmdline=disabled -Dtests=disabled -Dlv2=disabled -Djni=disabled
-serd|0.32.2|meson|plugins|required|https://download.drobilla.net/serd-0.32.2.tar.xz|df7dc2c96f2ba1decfd756e458e061ded7d8158d255554e7693483ac0963c56b|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
+serd|0.32.6|meson|plugins|required|https://download.drobilla.net/serd-0.32.6.tar.xz|0fbe094952fe176ba4da4f2f767ddfb5f60e67e64d1761b4383a0b872cfd071a|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
 zix|0.8.2|meson|plugins|required|https://download.drobilla.net/zix-0.8.2.tar.xz|4c73aab0f8cbbfe56b00c8c6d648316021e699c5ae6cbf254391ef309047e67b|-Dtests=disabled -Dtests_cpp=disabled -Ddocs=disabled -Dposix=disabled
 sord|0.16.22|meson|plugins|required|https://download.drobilla.net/sord-0.16.22.tar.xz|bb23b34b216579136795d518cffa73d91cf205594ce9accebfd408afb839173f|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
 lv2|1.18.10|meson|plugins|required|https://github.com/lv2/lv2/archive/refs/tags/v1.18.10.tar.gz|250a9a213551795f7f11ea44ae1013a1a9ee2dbb910dc2616a954797bd0e272f|-Dplugins=disabled -Dtests=disabled -Ddocs=disabled
