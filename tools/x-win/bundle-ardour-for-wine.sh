@@ -105,6 +105,11 @@ bundle_dlls() {
 				*)
 					printf 'bundle-ardour-for-wine: unresolved import %s of %s\n' \
 						"$dll" "$(basename "$pe")" >&2
+					# A library whose installed name differs from the name its own
+					# import libraries record (libogg.dll vs ogg.dll) looks exactly
+					# like this, so show what the stack does have.
+					find "$WIN_STACK_PREFIX" -maxdepth 2 -iname "*${dll%.dll}*" \
+						-type f >&2 || true
 					unresolved=1
 					;;
 				esac

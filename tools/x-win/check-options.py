@@ -33,7 +33,8 @@ import tarfile
 
 FATAL = ("meson", "waf")
 # defined by cmake itself, so no option() in the project declares them
-CMAKE_BUILTIN = {"BUILD_SHARED_LIBS", "BUILD_TESTING"}
+CMAKE_BUILTIN = {"BUILD_SHARED_LIBS", "BUILD_TESTING",
+                "CMAKE_SHARED_LIBRARY_PREFIX"}
 
 
 def meson_options(tf):
