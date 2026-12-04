@@ -84,13 +84,18 @@ def autotools_options(tf):
     return found
 
 
-# waflib.Tools.gnu_dirs adds these at configure time, so a tree that loads it
-# accepts them although no wscript mentions them.
-GNU_DIRS_OPTIONS = {
-    "prefix", "exec-prefix", "bindir", "sbindir", "libexecdir", "libdir",
-    "includedir", "mandir", "datadir", "sysconfdir", "localstatedir",
-    "sharedstatedir", "docdir", "htmldir", "dvidir", "pdfdir", "psdir",
-    "localedir",
+# waflib tools add these at configure time, so a tree that loads one of them
+# accepts its options although no wscript mentions them.
+TOOL_OPTIONS = {
+    "gnu_dirs": {
+        "prefix", "exec-prefix", "bindir", "sbindir", "libexecdir", "libdir",
+        "includedir", "mandir", "datadir", "sysconfdir", "localstatedir",
+        "sharedstatedir", "docdir", "htmldir", "dvidir", "pdfdir", "psdir",
+        "localedir",
+    },
+    "waf_unit_test": {
+        "notests", "alltests", "clear-failed", "testcmd", "dump-test-scripts",
+    },
 }
 
 
@@ -102,8 +107,9 @@ def waf_options(tf):
         text = tf.extractfile(member).read().decode("utf-8", "replace")
         found |= set(re.findall(r"add_option\(\s*'--([a-z0-9-]+)", text))
         found |= set(re.findall(r"add_option_enable_disable\(\s*\w+\s*,\s*'([a-z0-9-]+)'", text))
-        if "gnu_dirs" in text:
-            found |= GNU_DIRS_OPTIONS
+        for tool, options in TOOL_OPTIONS.items():
+            if tool in text:
+                found |= options
     # split_arg() drops the --enable/--disable/--with/--without prefix, so a
     # declared --with-target-platform has to answer to "target-platform" too.
     found |= {re.sub(r"^(?:enable|disable|with|without)-", "", option)
