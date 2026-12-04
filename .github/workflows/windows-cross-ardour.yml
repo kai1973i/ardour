@@ -228,7 +228,7 @@ jobs:
           . tools/x-win/cross-env.sh
           for pc in glib-2.0 gio-windows-2.0 glibmm-2.4 giomm-2.4 cairo pangocairo \
                     sigc++-2.0 sndfile libcurl libarchive liblo taglib vamp-sdk \
-                    vamp-hostsdk rubberband fftw3f aubio lv2; do
+                    vamp-hostsdk rubberband fftw3f aubio pangoft2 lv2; do
             if pkg-config --exists "$pc"; then
               printf 'ok      %-14s %s\n' "$pc" "$(pkg-config --modversion "$pc")"
             else

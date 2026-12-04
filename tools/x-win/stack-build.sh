@@ -97,7 +97,7 @@ fribidi|1.0.15|meson|graphics|required|https://github.com/fribidi/fribidi/releas
 fontconfig|2.15.0|meson|graphics|required|https://distfiles.macports.org/fontconfig/fontconfig-2.15.0.tar.xz|63a0658d0e06e0fa886106452b58ef04f21f58202ea02a94c39de0d3335d7c0e|-Dtests=disabled -Dtools=disabled
 pixman|0.43.4|meson|graphics|required|https://cairographics.org/releases/pixman-0.43.4.tar.gz|a0624db90180c7ddb79fc7a9151093dc37c646d8c38d3f232f767cf64b85a226|-Dtests=disabled -Ddemos=disabled
 cairo|1.18.0|meson|graphics|required|https://cairographics.org/releases/cairo-1.18.0.tar.xz|243a0736b978a33dee29f9cca7521733b78a65b5418206fef7bd1c3d4cf10b64|-Dxlib=disabled -Dxcb=disabled -Dtests=disabled
-pango|1.54.0|meson|graphics|required|https://download.gnome.org/sources/pango/1.54/pango-1.54.0.tar.xz|8a9eed75021ee734d7fc0fdf3a65c3bba51dfefe4ae51a9b414a60c70b2d1ed8|-Dintrospection=disabled -Dbuild-testsuite=false -Dbuild-examples=false
+pango|1.54.0|meson|graphics|required|https://download.gnome.org/sources/pango/1.54/pango-1.54.0.tar.xz|8a9eed75021ee734d7fc0fdf3a65c3bba51dfefe4ae51a9b414a60c70b2d1ed8|-Dintrospection=disabled -Dbuild-testsuite=false -Dbuild-examples=false -Dfontconfig=enabled
 # -- bindings: C++ layer used by Ardour's ytkmm/ydkmm --------------------
 libsigc++|2.12.1|meson|bindings|required|https://download.gnome.org/sources/libsigc++/2.12/libsigc++-2.12.1.tar.xz|a9dbee323351d109b7aee074a9cb89ca3e7bcf8ad8edef1851f4cf359bd50843|-Dbuild-examples=false -Dbuild-tests=false -Dmaintainer-mode=false
 glibmm|2.66.5|meson|bindings|required|https://download.gnome.org/sources/glibmm/2.66/glibmm-2.66.5.tar.xz|7b384662dd6ec3b86c0570331d32af05db2bd99a791602b767b4a0b2566ec149|-Dbuild-examples=false -Dbuild-documentation=false
@@ -121,6 +121,10 @@ curl|8.10.1|cmake|audio|required|https://curl.se/download/curl-8.10.1.tar.xz|73a
 # Not treating warnings as errors for this one library keeps the build honest
 # otherwise (a real error still stops it).
 liblo|0.32|autotools|audio|required|https://github.com/radarsat1/liblo/releases/download/0.32/liblo-0.32.tar.gz|5df05f2a0395fc5ac90f6b538b8c82bb21941406fd1a70a765c7336a47d70208|--disable-tests --disable-network-tests --disable-tools --disable-examples CFLAGS="-O2 -mstackrealign -Wno-error"
+# pango's fontconfig backend is off by default when the target system is
+# windows (meson thinks fontconfig is unavailable there), and without it pango
+# skips pangoft2 entirely - gtk2_ardour/bundle_env_mingw.cc includes
+# pango/pangoft2.h and links PANGOFT2.  Our fontconfig is in the cross prefix.
 # fftw is built statically: its threads library is a thin layer on top of the
 # main library and reaches into internals that the DLL export list hides, so a
 # shared threads library cannot be linked ("undefined reference to
