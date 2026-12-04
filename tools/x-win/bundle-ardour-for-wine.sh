@@ -25,7 +25,10 @@
 # demo; the two are kept separate on purpose, the demo gate is green and proven
 # and should not move because Ardour needs a different tree layout.)
 
-set -euo pipefail
+set -Eeuo pipefail
+# With -E the trap also fires inside functions and subshells, so a silent exit
+# tells which command produced it instead of just "exit code 1".
+trap 'printf "bundle-ardour-for-wine: failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=tools/x-win/cross-env.sh
@@ -178,4 +181,6 @@ printf 'bin/            %s files\n' "$(find "$dest/bin" -maxdepth 1 -type f | wc
 printf 'lib/ardour9/    %s files\n' "$(find "$dest/lib" -type f | wc -l)"
 printf 'share/ardour9/  %s files (from %s)\n' \
 	"$(find "$dest/share" -type f | wc -l)" "$data_root/share/ardour9"
-du -sh "$dest"
+# The size is information for the log, not a condition of the bundle.
+du -sh "$dest" || printf 'bundle-ardour-for-wine: du could not read every file\n' >&2
+printf 'bundle-ardour-for-wine: %s is complete\n' "$dest"
