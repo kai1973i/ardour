@@ -197,10 +197,10 @@ mkdir -p "$dest/lib/gtk-2.0/engines"
 engine=$(ls -t "$build"/libs/clearlooks-newer/*.dll 2>/dev/null | head -1) || true
 [ -n "${engine:-}" ] ||
 	die "no clearlooks theme engine in $build/libs/clearlooks-newer"
+# g_module_build_path () asks for libclearlooks.dll first, so the .la form
+# (package.sh's name, because its NSIS tree has no .dll there) is not needed:
+# the libtool cleanup below would delete it again anyway.
 cp -f "$engine" "$dest/lib/gtk-2.0/engines/libclearlooks.dll"
-# GModule's second name is the .la form (gtkmodules.c: module_build_la_path),
-# and package.sh ships exactly that name for its Windows package.
-cp -f "$engine" "$dest/lib/gtk-2.0/engines/libclearlooks.la"
 
 printf '\n-- imports resolved into bin/ --\n'
 bundle_dlls "$dest/bin" "$dest/bin" "$dest/lib" ||
