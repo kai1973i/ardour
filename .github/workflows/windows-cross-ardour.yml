@@ -4,7 +4,8 @@ name: Windows cross build (Ardour)
 # without MSYS2.  The demo workflow (windows-cross-demo.yml) proved the path -
 # toolchain, isolated stack prefix, meson/cmake/autotools recipes, the Wine
 # check - this one runs it end to end: the pinned dependency stack, then
-# ./waf configure --dist-target=mingw, then ./waf.
+# ./waf configure --dist-target=mingw, then ./waf, and finally the program
+# itself under Wine (AGENTS.md B5: linking is not running).
 #
 # It is independent of .github/workflows/windows-build.yml (MSYS2/Windows);
 # that workflow stays untouched (AGENTS.md B7).
@@ -58,6 +59,8 @@ env:
   # recorded as such.  aubio is required by libs/ardour and libs/vamp-plugins,
   # so it is part of the stack itself.
   STACK_EXTRA: drmingw
+  # Portable Wine: the binary is run, not only produced (AGENTS.md B5).
+  WINE_VERSION: '10.0'
 
 jobs:
   scripts:
@@ -267,6 +270,69 @@ jobs:
           ./waf install --destdir=/tmp/ardour-install
           find /tmp/ardour-install -maxdepth 3 -type d | sort
 
+      # Ardour resolves its data and plugin directories from the location of
+      # its own .exe (libs/ardour/filesystem_paths.cc): <root>/bin, <root>/lib/
+      # ardour9, <root>/share/ardour9.  The bundle builds exactly that tree and
+      # pulls in every non-system import by walking the import tables, so the
+      # run below cannot fail on a DLL that somebody forgot to copy.
+      - name: bundle Ardour for the Wine run
+        env:
+          ARDOUR_INSTALL_DESTDIR: /tmp/ardour-install
+        run: |
+          set -o pipefail
+          tools/x-win/bundle-ardour-for-wine.sh build win-run/ardour |
+            tee win-run/bundle-layout.txt
+
+      # X server, X libraries and a portable Wine.  Same runtime as the demo
+      # workflow uses; the packages are checked before apt is called so a
+      # complete image costs one dpkg each.
+      - name: Wine, Xvfb and the libraries the run needs
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20
+                    -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0)
+          packages=(xvfb xauth x11-xkb-utils x11-utils x11-apps netpbm
+                    fonts-dejavu-core libxrandr2 libxrender1 libxinerama1
+                    libxcursor1 libxi6 libxfixes3 libxcomposite1 libxdamage1
+                    libxxf86vm1 libxkbcommon-x11-0 libxext6 libfreetype6
+                    libfontconfig1 libgl1)
+          missing=()
+          for pkg in "${packages[@]}"; do
+            dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "installing: ${missing[*]}"
+            timeout 600 sudo apt-get "${apt_opts[@]}" install -y \
+              --no-install-recommends "${missing[@]}" </dev/null \
+              || { echo "::error::could not install ${missing[*]}"; exit 1; }
+          fi
+          wine_dir="$HOME/wine-${WINE_VERSION}"
+          if [ ! -x "$wine_dir/bin/wine64" ]; then
+            url="https://github.com/Kron4ek/Wine-Builds/releases/download/${WINE_VERSION}/wine-${WINE_VERSION}-amd64.tar.xz"
+            curl -fsSL -o /tmp/wine.tar.xz "$url" \
+              || { echo "::error::could not download $url"; exit 1; }
+            mkdir -p "$wine_dir"
+            tar -xJf /tmp/wine.tar.xz -C "$wine_dir" --strip-components=1
+          fi
+          wine_libs="$wine_dir/lib/wine/x86_64-unix:$wine_dir/lib/wine/i386-unix"
+          echo "$wine_dir/bin" >>"$GITHUB_PATH"
+          {
+            echo "LD_LIBRARY_PATH=$wine_libs"
+            echo "WINEPREFIX=$HOME/.wine-ardour"
+          } >>"$GITHUB_ENV"
+          LD_LIBRARY_PATH="$wine_libs" "$wine_dir/bin/wine64" --version
+
+      # The gate.  A green step means the built program started: --version ran
+      # with exit status 0, and the GUI reported its own startup markers (the
+      # bundle's system_config, then the session window's device detection)
+      # while the process was alive.  A run that only links, crashes, or cannot
+      # find a DLL turns this step red.
+      - name: run the built Ardour under Wine (gate)
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24" \
+            tools/x-win/verify-ardour-run.sh win-run/ardour win-run/wine-ardour.log
+
       - name: upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -277,4 +343,7 @@ jobs:
             config.log
             imports.txt
             build/gtk2_ardour/ardour*.exe
+            win-run/wine-ardour.log
+            win-run/wine-stdout-cmd.log
+            win-run/bundle-layout.txt
             ${{ env.CROSS_LOG }}
