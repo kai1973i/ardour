@@ -17,6 +17,7 @@
 #                   every import of the plugins in lib/ardour9 (the loader
 #                   resolves those from the executable's directory)
 #   lib/ardour9/    backends, surfaces, panners, vamp plugins, suil modules, LV2
+#   lib/gtk-2.0/    the clearlooks theme engine GTK looks for there
 #   share/ardour9/  data files, themes, icons and system_config
 #
 # This is the subset of tools/x-win/package.sh that a build host needs: no
@@ -185,6 +186,22 @@ if [ -d "$WIN_STACK_PREFIX/share/locale" ]; then
 	cp -a "$WIN_STACK_PREFIX/share/locale" "$dest/share/"
 fi
 
+# GTK2 looks for theme engines below <root>/lib/gtk-2.0: _gtk_get_libdir ()
+# in libs/tk/ytk/gtkmain.c derives <root> from the directory of the ytk DLL
+# (bin/ here) and appends lib, and _gtk_get_module_path () appends
+# gtk-2.0/engines.  Ardour's themes ask for the "clearlooks" engine
+# (gtk2_ardour/clearlooks.rc.in), and tools/x-win/package.sh ships the same
+# engine under the same name - without it the start reports a module that
+# cannot be located, which is a missing library, not a theme choice.
+mkdir -p "$dest/lib/gtk-2.0/engines"
+engine=$(ls -t "$build"/libs/clearlooks-newer/*.dll 2>/dev/null | head -1) || true
+[ -n "${engine:-}" ] ||
+	die "no clearlooks theme engine in $build/libs/clearlooks-newer"
+cp -f "$engine" "$dest/lib/gtk-2.0/engines/libclearlooks.dll"
+# GModule's second name is the .la form (gtkmodules.c: module_build_la_path),
+# and package.sh ships exactly that name for its Windows package.
+cp -f "$engine" "$dest/lib/gtk-2.0/engines/libclearlooks.la"
+
 printf '\n-- imports resolved into bin/ --\n'
 bundle_dlls "$dest/bin" "$dest/bin" "$dest/lib" ||
 	die "the bundle has imports that nothing provides"
@@ -196,6 +213,8 @@ printf '\n-- bundle layout --\n'
 printf 'executable: %s\n' "$(basename "$exe")"
 printf 'bin/            %s files\n' "$(find "$dest/bin" -maxdepth 1 -type f | wc -l)"
 printf 'lib/ardour9/    %s files\n' "$(find "$dest/lib" -type f | wc -l)"
+printf 'lib/gtk-2.0/    %s theme engine file(s)\n' \
+	"$(find "$dest/lib/gtk-2.0" -type f | wc -l)"
 printf 'share/ardour9/  %s files (from %s)\n' \
 	"$(find "$dest/share" -type f | wc -l)" "$data_root/share/ardour9"
 # The size is information for the log, not a condition of the bundle.

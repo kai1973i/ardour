@@ -55,9 +55,13 @@ gui_markers=('Detecting Audio/MIDI Devices' 'Audio/MIDI Devices detection comple
 # Only failures to load count as fatal.  A missing audio device is not one of
 # them: Wine has no sound card here, Ardour says so and opens its engine dialog,
 # and the startup markers above have already proven that the program runs.
+# The clearlooks engine belongs to this class: Ardour's theme names it, GTK
+# searches <root>/lib/gtk-2.0/engines and reports the module as not located,
+# which is exactly the missing library this gate is meant to catch.
 # Every [ERROR] line is printed as evidence below, whatever its kind.
 fatal_markers=('err:module:import_dll' 'Unhandled exception' 'wine: cannot find'
 	'wine: failed to load' 'cannot open shared object'
+	'Unable to locate theme engine'
 	'Ardour: [ERROR]: AudioEngine: cannot load module')
 
 die() {

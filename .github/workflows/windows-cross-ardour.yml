@@ -286,6 +286,23 @@ jobs:
           tools/x-win/bundle-ardour-for-wine.sh build win-run/ardour |
             tee win-run/bundle-layout.txt
 
+      # The artifact has to be the runnable tree, not one bare .exe: the
+      # program's own DLLs, the stack DLLs, lib/ardour9 and share/ardour9 are
+      # what a start needs, and a download without them fails with missing
+      # libraries.  A debug build's PE files carry far more debug information
+      # than code (the executable alone is ~600 MB), so the tree is stripped
+      # first - with --strip-all, which touches sections and the symbol table,
+      # not imports or exports - and the gate below runs exactly the files the
+      # artifact ships.
+      - name: strip the bundle to its runtime files
+        run: |
+          before=$(du -sh win-run/ardour | cut -f1)
+          find win-run/ardour -type f \( -name '*.exe' -o -name '*.dll' \) \
+            -exec x86_64-w64-mingw32-strip --strip-all {} +
+          after=$(du -sh win-run/ardour | cut -f1)
+          printf 'bundle: %s before strip, %s after\n' "$before" "$after"
+          file win-run/ardour/bin/ardour-*.exe
+
       # X server, X libraries and a portable Wine.  Same runtime as the demo
       # workflow uses; the packages are checked before apt is called so a
       # complete image costs one dpkg each.
@@ -346,6 +363,7 @@ jobs:
             config.log
             imports.txt
             build/gtk2_ardour/ardour*.exe
+            win-run/ardour/**
             win-run/wine-ardour.log
             win-run/wine-stdout-cmd.log
             win-run/bundle-layout.txt
