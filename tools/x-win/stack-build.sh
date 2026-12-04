@@ -579,13 +579,13 @@ post_install() {
 			# ignores on Windows (they are RUNTIME there), so nothing but the
 			# header lands in the prefix. Ardour links -lexchndl -lmgwhelp,
 			# so both DLLs and both import libraries are copied by hand.
-			for f in "$dir/_crossbuild/src/exchndl/exchndl.dll" \
-				"$dir/_crossbuild/src/mgwhelp/mgwhelp.dll"; do
+			for f in "$dir/_crossbuild/bin/exchndl.dll" \
+				"$dir/_crossbuild/bin/mgwhelp.dll"; do
 				[ -f "$f" ] || cross_die "drmingw did not build $(basename "$f")"
 				cp -a "$f" "$WIN_STACK_PREFIX/bin/"
 			done
-			for f in "$dir/_crossbuild/src/exchndl/libexchndl.dll.a" \
-				"$dir/_crossbuild/src/mgwhelp/libmgwhelp.dll.a"; do
+			for f in "$dir/_crossbuild/lib/libexchndl.dll.a" \
+				"$dir/_crossbuild/lib/libmgwhelp.dll.a"; do
 				[ -f "$f" ] || cross_die "drmingw did not build $(basename "$f")"
 				cp -a "$f" "$WIN_STACK_PREFIX/lib/"
 			done
