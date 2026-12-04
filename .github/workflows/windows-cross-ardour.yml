@@ -280,6 +280,9 @@ jobs:
           ARDOUR_INSTALL_DESTDIR: /tmp/ardour-install
         run: |
           set -o pipefail
+          # tee opens its file before the script has created anything, and
+          # pipefail turns that missing directory into a failing step.
+          mkdir -p win-run
           tools/x-win/bundle-ardour-for-wine.sh build win-run/ardour |
             tee win-run/bundle-layout.txt
 
