@@ -27,6 +27,7 @@ Standalone, with the raw pin table on stdin:
 import argparse
 import pathlib
 import re
+import shlex
 import sys
 import tarfile
 
@@ -153,7 +154,11 @@ def check(table_text, srcdir, strict):
         with tarfile.open(archive) as tf:
             options = PARSERS[build_system](tf)
 
-        for arg in args.split():
+        # shlex, not split(): a row may quote an argument, and NAME=value
+        # tokens are environment for the recipe rather than configure options.
+        for arg in shlex.split(args):
+            if re.match(r"^[A-Z_][A-Z0-9_]*=", arg):
+                continue
             key, value = split_arg(arg)
             if key is None:
                 continue
