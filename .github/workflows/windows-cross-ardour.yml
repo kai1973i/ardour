@@ -99,9 +99,19 @@ jobs:
           # the one exception: it refuses a toolchain that pulls in
           # libwinpthread and needs the win32-thread variant, so both variants
           # are installed and the default is pinned back to posix below.
+          # command:package pairs for everything the build calls
+          pairs=(
+            "meson:meson" "intltool:intltool" "autoconf-archive:autoconf-archive"
+            "gperf:gperf" "bison:bison" "flex:flex" "m4:m4"
+            "nasm:nasm" "yasm:yasm" "texinfo:texinfo" "gettext:gettext"
+            "autoconf:autoconf" "automake:automake" "libtoolize:libtool-bin"
+            "cmake:cmake" "ninja:ninja-build" "pkg-config:pkg-config"
+            "make:build-essential" "patch:patch" "xz:xz-utils" "bzip2:bzip2"
+          )
           missing=()
-          for tool in meson intltool autoconf-archive; do
-            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+          for pair in "${pairs[@]}"; do
+            cmd=${pair%%:*}
+            command -v "$cmd" >/dev/null 2>&1 || missing+=("${pair##*:}")
           done
           command -v x86_64-w64-mingw32-gcc-posix >/dev/null 2>&1 \
             || missing+=(gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix)
@@ -119,10 +129,18 @@ jobs:
             sudo update-alternatives --set x86_64-w64-mingw32-g++ \
               /usr/bin/x86_64-w64-mingw32-g++-posix </dev/null
           fi
+          # A missing tool here would only surface much later, inside a library
+          # build, so this is a hard check.
+          missing_cmds=()
           for tool in cmake ninja make pkg-config autoconf automake libtoolize \
-                      gettext bison flex gperf nasm yasm patch python3 git curl; do
-            command -v "$tool" >/dev/null 2>&1 || echo "::warning::missing tool: $tool"
+                      gettext bison flex gperf nasm patch python3 git curl; do
+            command -v "$tool" >/dev/null 2>&1 || missing_cmds+=("$tool")
           done
+          python3 -c 'import packaging' 2>/dev/null || missing_cmds+=(python3-packaging)
+          if [ ${#missing_cmds[@]} -gt 0 ]; then
+            echo "::error::still missing: ${missing_cmds[*]}"
+            exit 1
+          fi
           x86_64-w64-mingw32-gcc -v 2>&1 | grep -o -- '--enable-threads=[a-z]*'
           x86_64-w64-mingw32-g++-win32 --version | head -1
 
