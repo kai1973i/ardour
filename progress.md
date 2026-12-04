@@ -410,6 +410,47 @@ Wine-Ausführung. Die Sonderrezepte `boost` (custom) und `vamp-plugin-sdk`
 - Erster echter Stack-Lauf; glib mit seinen Host-Werkzeugen ist der kritische
   Schritt.
 
+### 2026-12-04 — CI baut Ardour selbst durch (M5)
+
+**Erledigt** — `.github/workflows/windows-cross-ardour.yml` baut Ardour auf
+`ubuntu-24.04`: Stack aus `tools/x-win/stack-build.sh` (gecacht),
+`./waf configure --dist-target=mingw`, `./waf -j`, `file`/`objdump`-Nachweis,
+`./waf install --destdir`, Artefakt `ardour-cross-build`. Dafür kamen in den
+Stack: `fftw` mit `--enable-float` (zweiter Pin `fftwf`, beide statisch und mit
+Threads), `aubio` als Pflichtbibliothek, pango mit `-Dfontconfig=enabled`
+(pangoft2), `ARDOUR_EXTRA_LIBS="-lfftw3f_threads"` für die Ardour-Schritte.
+`stack-build.sh` kann jetzt `NAME=value`-Zeilen an die Umgebung des Rezepts
+geben (`CFLAGS`, `CROSS_MAKE_LDFLAGS`), nutzt bei alten waf-Bäumen den waf des
+Repos und legt `python`/`nm`-Shims an; `check-options.py` kennt `--opt=value`,
+die Optionen von `gnu_dirs`/`waf_unit_test` und überspringt `NAME=value`.
+
+**Befunde** — Erster grüner Lauf
+[47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087),
+Commit `d4d0d063c2`, 45:30 min (Stack 13:41, configure 2 s, Build 29:54,
+install 6 s). `ardour-9.10.168.exe` ist `PE32+ executable (GUI) x86-64`, 40
+Imports, alle Windows-DLLs. Scheiterpunkte davor, jeder aus einem echten Lauf:
+fehlendes `fftw3f`; `fftwf_make_planner_thread_safe` (wscript linkt
+`fftw3f_threads` nur für Nicht-mingw); libtool verweigert die Threads-DLL, und
+mit `-no-undefined` fehlen die internen `fftw_*`-Symbole (deshalb statisch);
+fehlendes `aubio`; aubios waf 2.0.14 läuft nicht auf Python 3.12 (`imp`, `'rU'`);
+`strerror_r` fehlt unter mingw; `waf_unit_test` führt PE-Testbinaries aus
+(`Exec format error`); `_Unwind_Resume` doppelt (glibmm/sigc++); `regex.h` in
+`generic_midi`; `pangoft2.h` fehlt; `git describe` ohne Historie.
+
+**Entscheidungen** — fftw statisch statt DLL; `--notests` an jedes waf-Kommando;
+einzige Änderung an Ardour-Quellen: `regex.h`-Include in
+`generic_midi_control_protocol.cc` für Windows ausgeblendet (die Datei nutzt nur
+`std::regex`). Vollständige Abweichungsliste in `WINDOWS-CROSSBUILD.md`.
+
+**Offen** — Das Programm wurde nie gestartet (kein Wine-Gate im Job). Der
+Stack-Cache wird bei jeder Änderung an `stack-build.sh`/`cross-env.sh` neu
+gebaut (14 min); ein Release-Build braucht `--optimize`. Push-Trigger deckt
+`libs/**`/`gtk2_ardour/**` nicht ab — solche Läufe per `workflow_dispatch`.
+
+**Nachweise** — Job-Log des Laufs, Artefakt `ardour-cross-build` (152 MB:
+`config.log`, `imports.txt`, `ardour-9.10.168.exe`, `win-log/*`); Auszüge in
+`WINDOWS-CROSSBUILD.md` („CI: the Ardour build itself").
+
 ## Vorlagen für neue Einträge
 
 ```markdown

@@ -22,8 +22,8 @@ lives next to it.
 | Toolchain | fetched without root; PE32+ hello-world links (M0) |
 | Dependency-stack builder | `tools/x-win/stack-build.sh`, 44 pins; M2 built (glib/gio), M3 in progress |
 | Runnable Windows application | `tools/x-win/build-demo.sh` → `demo.exe` (PE32+ GUI); runs under Wine 10, 150 self-test ticks, 150 paints, exit 0 |
-| CI (GitHub Actions) | `.github/workflows/windows-cross-demo.yml` — baut den Demo-Stack und startet `demo.exe` unter Wine |
-| Ardour cross build (M0–M5) | M2 reached, `./waf configure` not run |
+| CI (GitHub Actions) | `.github/workflows/windows-cross-demo.yml` (demo stack + Wine run) and `.github/workflows/windows-cross-ardour.yml` (Ardour itself) |
+| Ardour cross build (M0–M5) | M5 reached in CI: `./waf configure --dist-target=mingw` green, `./waf -j` green, `ardour-9.10.168.exe` is PE32+ GUI x86-64, `./waf install` lays out bin/lib/share — never started |
 | Packaging (NSIS) | existing scripts only, untested for this path |
 
 ## Documents
@@ -259,6 +259,110 @@ That run was started on the branch head through the manual trigger, so both
 triggers are proven. Commits that only touch this documentation come after it;
 they leave `.github/` and `tools/` untouched (`git diff 1a11e54318 HEAD --
 .github tools` is empty), so the branch head runs the code this run tested.
+
+## CI: the Ardour build itself
+
+`.github/workflows/windows-cross-ardour.yml` builds Ardour for Windows on an
+`ubuntu-24.04` runner with the stack from `tools/x-win/stack-build.sh`; it is a
+separate workflow, `.github/workflows/windows-build.yml` (the MSYS2 build on
+`windows-latest`) stays untouched (`AGENTS.md` B7).
+
+| Job | What it does |
+|---|---|
+| `script checks` | `bash -n` on `tools/x-win/*.sh`, `py_compile` of `check-options.py`, shellcheck as an advisory step |
+| `ardour` | host tools (only what the image lacks, every apt call under a timeout), tags and full history for waf's `git describe`, sources cache, `--fetch` + `--check-options`, dependency stack (cached), `./waf configure`, `./waf -j`, `file`/`objdump` evidence, `./waf install --destdir`, artifact `ardour-cross-build` |
+
+The stack lives in its own prefix (`win-stack`), the build trees in `win-src`
+and `win-build`, logs in `win-log`. Two caches keep the 45-minute job short: the
+sources and the finished stack, keyed by the hash of `stack-build.sh` and
+`cross-env.sh`. A cache hit skips the 14-minute stack build, and the restored
+stack is probed (`glib-2.0.pc`, `pangoft2.pc`, `fftw3f.pc`, `aubio.pc`,
+`libfftw3f_threads.a`, `exchndl.h`, `exchndl.dll`) before it is trusted.
+
+`--check-options` runs right after the download, so a typo in a `-D`/`--`
+argument fails the job in seconds instead of after twenty minutes.
+
+Triggers: a push that touches `tools/x-win/**`, `wscript`, `waf`, `waflib/**`
+or the workflow file itself, plus `workflow_dispatch`. A change that only
+touches `libs/**` or `gtk2_ardour/**` does not start the job by itself — it is
+started by hand with the manual trigger.
+
+### The run that proves it
+
+| | |
+|---|---|
+| Run | [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087) on `kai1973i/ardour`, commit `d4d0d063c2`, event `push` |
+| `script checks` | success, 31 s |
+| `cross build Ardour` | success, 45:30 min total |
+| — stack | 13:41 min (821 s), ends with `sources fetched`/`stack built into …/win-stack` |
+| — `configure` | 2 s, `'configure' finished successfully` |
+| — `./waf -j` | 29:54 min (1794 s), 1797 tasks, `'build' finished successfully` |
+| — `install` | 6 s, `'install' finished successfully` |
+| Artifact | `ardour-cross-build`, 152 MB: `config.log`, `imports.txt`, `ardour-9.10.168.exe`, `win-log/*` |
+
+Evidence from that run (`AGENTS.md` B11):
+
+```text
+executable: build/gtk2_ardour/ardour-9.10.168.exe
+build/gtk2_ardour/ardour-9.10.168.exe: PE32+ executable (GUI) x86-64, for MS Windows, 20 sections
+```
+
+`objdump -p` resolves 40 imports, all of them Windows DLLs — Ardour's own
+(`ardour-3.dll`, `pbd-4.dll`, `temporal-0.dll`, `evoral-0.dll`,
+`gtkmm2ext-0.dll`, `canvas-0.dll`, `ytk-2.dll`, `ydkmm-2.dll`, `suil-0.dll`,
+`ardourcp.dll`, …, plus the VST/aaf helpers), the stack's
+(`libglib-2.0-0.dll`, `libglibmm-2.4-1.dll`, `libpango-1.0-0.dll`,
+`libpangoft2-1.0-0.dll`, `libpangocairo-1.0-0.dll`, `libcairo-2.dll`,
+`libfontconfig-1.dll`, `libsigc-2.0-0.dll`, `liblo-7.dll`, `liblilv-0.dll`,
+`libcurl.dll`, `libxml2-2.dll`, `libintl-8.dll`) and the system's (`KERNEL32`,
+`USER32`, `GDI32`, `msvcrt.dll`, `libwinpthread-1.dll`). No Unix library, no
+host path.
+
+`./waf install --destdir=/tmp/ardour-install` lays out
+`bin/ardour9-export.exe`, `bin/ardour9-new_session.exe`,
+`bin/ardour9-new_empty_session.exe`, `lib/ardour9/hardour-9.10.168.exe`,
+`lib/ardour9/ardour-vst{,3}-scanner.exe`, `etc/ardour9/system_config`,
+`share/ardour9/{themes,icons,templates,…}`.
+
+The executable was built and inspected, never started: the job has no Windows
+or Wine gate (`AGENTS.md` B5 makes Wine a smoke test, not a build gate).
+
+### What the Ardour build needed beyond the demo stack
+
+Every item below was a real failure of a real run, not a guess:
+
+| Failure | Cause and fix |
+|---|---|
+| `Checking for 'fftw3f' : not found` | Ardour's audiographer, zita-convolver, vamp-plugins and libardour need the float FFTW; a second pin builds `fftw` with `--enable-float` |
+| `undefined reference to fftwf_make_planner_thread_safe` | `libs/ardour/globals.cc` calls it whenever fftw3f is found, but the wscripts add `-lfftw3f_threads` only for non-mingw targets; the Ardour steps pass it through `ARDOUR_EXTRA_LIBS` |
+| libtool: `can't build x86_64-w64-mingw32 shared library unless -no-undefined` / `undefined reference to fftw_mksolver` | FFTW's threads library reaches into internals its DLL does not export; `fftw`/`fftwf` are built static (with threads) instead |
+| `Checking for 'aubio' >= 0.3.2 : not found` | `libs/ardour` and `libs/vamp-plugins` require aubio; the pin is now `required` |
+| aubio: `ModuleNotFoundError: No module named 'imp'`, `invalid mode: 'rUb'` | aubio 0.4.9 ships waf 2.0.14, which Python 3.12 cannot run; the recipe falls back to the waf this repository carries (and drops the bundled `waflib`, which would shadow it) |
+| aubio: `undefined reference to strerror_r` | aubio calls POSIX `strerror_r` for every non-MSVC compiler; `CFLAGS` maps it onto the `strerror_s` call its own MSVC branch uses |
+| aubio built its tests and ran them: `Exec format error` | `waf_unit_test` executes test binaries during `waf build`; `--notests` now goes to configure, build and install |
+| `pbd-4.dll` : `multiple definition of '_Unwind_Resume'` | glibmm/sigc++ DLLs export it and the static `libgcc_eh` brings it in; `-Wl,--allow-multiple-definition` is part of `LDFLAGS` |
+| `libs/surfaces/generic_midi/...: fatal error: regex.h: No such file` | the file only needs `std::regex`; the POSIX include is now guarded by `!defined(PLATFORM_WINDOWS)` — the only change to Ardour's sources |
+| `gtk2_ardour/bundle_env_mingw.cc: fatal error: pango/pangoft2.h` | meson disables fontconfig by default for a windows target, so pango skipped pangoft2; the pin now passes `-Dfontconfig=enabled` |
+| `MAJOR`/`MINOR` = `fatal: No tags can describe …` | waf derives the version from `git describe HEAD`; the job checks out the full history |
+| toolchain step hung for 37 minutes | apt under a hard timeout, and only the tools the image lacks are installed |
+| stack rebuilt on every run | the build step is skipped when the cache restored completely |
+
+### Deviations from the default Linux build
+
+Recorded as required by `AGENTS.md` B6/B11:
+
+| # | Deviation | Reason | Effect |
+|---|---|---|---|
+| 1 | `libstdc++-6.dll` and `libgcc_s_seh-1.dll` are linked statically (`-static-libgcc -static-libstdc++`); only `libwinpthread-1.dll` is imported | the stack is built with the same flags, so ABI and CRT match everywhere; it also avoids the `libwinpthread` `thread_local` problem documented in `tools/x-win/package.sh` | the bundle needs one runtime DLL instead of three |
+| 2 | `fftw`/`fftwf` are static libraries | see the table above: the threads library cannot exist as a DLL | Ardour links FFTW statically |
+| 3 | Dr. Mingw is built with the `win32`-thread compiler variant, the rest of the stack with `posix` | Dr. Mingw refuses a toolchain that pulls in `libwinpthread`; `update-alternatives` is set back to `posix` immediately afterwards | `HAVE_DRMINGW` stays on, no `--no-dr-mingw` |
+| 4 | Dr. Mingw comes from `git clone --recurse-submodules`, pinned to tag `0.9.13` | the release tarball has no submodules, so `configure` fails | one pin uses `git+cmake` |
+| 5 | `liblo` is built with `-Wno-error` | its autotools configure forces `-Werror` on Windows and warns about an unused variable | no warning is hidden elsewhere |
+| 6 | aubio: `CFLAGS` maps `strerror_r` onto `strerror_s` | see above | no patch of aubio's sources |
+| 7 | one source change in Ardour: the POSIX `regex.h` include in `generic_midi_control_protocol.cc` is Windows-guarded | mingw has no `regex.h`/`regcomp`, and nothing in the file uses them | the generic MIDI surface stays in the build |
+| 8 | features off: JACK (`--with-backends=portaudio,dummy`), libusb, libwebsockets | no JACK on Windows; the libusb and libwebsockets pins stay `optional`, their `wscript` checks are optional and the features are therefore off | LV2, VST/VST3, Rubberband, Vamp and aubio stay on |
+| 9 | install prefix is the stack prefix (`--prefix=$WIN_STACK_PREFIX`), the layout is collected with `--destdir` | waf then finds its own paths and `pkg-config` stays inside the cross prefix | `win-stack/{bin,lib,share}/ardour9` |
+| 10 | build type stays waf's default (debug) | a release run needs `--optimize`, which is not part of this job | the artifact is a debug build |
 
 ## Repository layout (relevant parts)
 
