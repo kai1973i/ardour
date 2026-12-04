@@ -399,10 +399,11 @@ build_boost() {
 	cat >"$CROSS_BUILD/boost-user-config.jam" <<EOF
 using gcc : mingw : $CXX : <rc>$WINRC ;
 EOF
+	# b2 refuses --without-python next to --with-<library>; the --with list is
+	# what limits the build, so only that is passed.
 	./b2 -j"$CROSS_JOBS" \
 		--user-config="$CROSS_BUILD/boost-user-config.jam" \
 		--layout=system --prefix="$WIN_STACK_PREFIX" \
-		--without-python \
 		target-os=windows threading=multi link=shared runtime-link=shared \
 		toolset=gcc "${with[@]}" install
 }
