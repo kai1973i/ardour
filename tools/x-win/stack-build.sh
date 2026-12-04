@@ -132,7 +132,7 @@ sratom|0.6.16|meson|plugins|required|https://download.drobilla.net/sratom-0.6.16
 lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz|912f9d025a6b5d96244d8dc51e75dbfc6793e39876b53c196dba1662308db7f0|-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Dbindings_cpp=disabled -Ddocs=disabled -Dhtml=disabled -Dsinglehtml=disabled
 portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz|47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def|-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_BUILD_TESTS=OFF -DPA_BUILD_EXAMPLES=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
 # -- optional: only when named explicitly ------------------------------
-aubio|0.4.9|waf|plugins|required|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs --disable-examples --disable-tests --with-target-platform=win64 --libdir=$WIN_STACK_PREFIX/lib
+aubio|0.4.9|waf|plugins|required|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs --disable-examples --disable-tests --with-target-platform=win64 --libdir=$WIN_STACK_PREFIX/lib CFLAGS="$CFLAGS -Dstrerror_r(a,b,c)=strerror_s(b,c,a)"
 libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2|ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575|--disable-udev --disable-tests-build
 libwebsockets|4.3.3|cmake|plugins|optional|https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.3.3.tar.gz|6fd33527b410a37ebc91bb64ca51bdabab12b076bc99d153d7c5dd405e4bdf90|-DLWS_WITH_SSL=OFF -DLWS_WITHOUT_TESTAPPS=ON -DLWS_WITH_STATIC=OFF -DLWS_WITH_MINIMAL_EXAMPLES=OFF
 # Dr. Mingw is fetched from git ("git+cmake") because its tarball has no
@@ -327,7 +327,17 @@ split_args() {
 	[ -n "$raw" ] || return 0
 	# eval rather than read -a so a row can pass quoting-sensitive arguments,
 	# e.g. CFLAGS="-O2 -Wno-error=unused-variable". The table is our own data.
-	eval "EXTRA_ARGS=($raw)"
+	local -a parts=()
+	eval "parts=($raw)"
+	# NAME=value tokens are environment for the recipe, not configure options;
+	# autotools reads them either way, waf and meson only from the environment.
+	local part
+	for part in "${parts[@]}"; do
+		case $part in
+		[A-Z_]*=*) export "${part?}" ;;
+		*) EXTRA_ARGS+=("$part") ;;
+		esac
+	done
 }
 
 write_meson_cross_file() {
