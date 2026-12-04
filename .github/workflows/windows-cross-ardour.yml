@@ -109,10 +109,14 @@ jobs:
           path: ${{ env.CROSS_SRC }}
           key: ardour-src-v1-${{ hashFiles('tools/x-win/stack-build.sh') }}
 
-      - name: fetch the sources
+      - name: fetch and check the sources
         run: |
           . tools/x-win/cross-env.sh
           tools/x-win/stack-build.sh --fetch
+          # meson and waf reject unknown options, so verifying the table's
+          # -D/-- arguments here turns a typo into a two-minute failure instead
+          # of a twenty-minute stack build that dies at that library.
+          tools/x-win/stack-build.sh --check-options
 
       - name: save the sources
         if: steps.src-cache.outputs.cache-hit != 'true'
