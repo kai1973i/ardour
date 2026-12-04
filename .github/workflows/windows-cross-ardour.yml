@@ -88,29 +88,43 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          # Bounded acquisition: a stalled mirror should fail the step instead of
-          # holding the job for half an hour.
-          apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dpkg::Use-Pty=0"
-          sudo apt-get $apt_opts update
+          # The runner image already carries most of this.  Only what is missing
+          # gets installed, and every apt call has a hard timeout: a stalled
+          # mirror must fail the step, not hold the job for forty minutes.
+          apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20
+                    -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0)
+          timeout 180 sudo apt-get "${apt_opts[@]}" update \
+            || echo "apt update failed, using the image's package lists"
           # The posix-thread compiler drives the whole stack (B2).  Dr. Mingw is
           # the one exception: it refuses a toolchain that pulls in
-          # libwinpthread and needs the win32-thread variant, which is why both
-          # variants are installed.  Installing the win32 packages switches the
-          # update-alternatives default (it has the higher priority), so the
-          # default is set back to posix right away.
-          sudo apt-get $apt_opts install -y --no-install-recommends \
-            build-essential pkg-config cmake ninja-build meson \
-            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
-            gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32 \
-            autoconf automake libtool libtool-bin autoconf-archive intltool \
-            bison flex gperf m4 gettext nasm yasm texinfo patch \
-            python3 python3-packaging perl git curl xz-utils bzip2 \
-            </dev/null
-          sudo update-alternatives --set x86_64-w64-mingw32-gcc \
-            /usr/bin/x86_64-w64-mingw32-gcc-posix </dev/null
-          sudo update-alternatives --set x86_64-w64-mingw32-g++ \
-            /usr/bin/x86_64-w64-mingw32-g++-posix </dev/null
+          # libwinpthread and needs the win32-thread variant, so both variants
+          # are installed and the default is pinned back to posix below.
+          missing=()
+          for tool in meson intltool autoconf-archive; do
+            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+          done
+          command -v x86_64-w64-mingw32-gcc-posix >/dev/null 2>&1 \
+            || missing+=(gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix)
+          command -v x86_64-w64-mingw32-gcc-win32 >/dev/null 2>&1 \
+            || missing+=(gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "installing: ${missing[*]}"
+            timeout 600 sudo apt-get "${apt_opts[@]}" install -y \
+              --no-install-recommends "${missing[@]}" </dev/null \
+              || { echo "::error::could not install ${missing[*]}"; exit 1; }
+          fi
+          if [ -x /usr/bin/x86_64-w64-mingw32-gcc-posix ]; then
+            sudo update-alternatives --set x86_64-w64-mingw32-gcc \
+              /usr/bin/x86_64-w64-mingw32-gcc-posix </dev/null
+            sudo update-alternatives --set x86_64-w64-mingw32-g++ \
+              /usr/bin/x86_64-w64-mingw32-g++-posix </dev/null
+          fi
+          for tool in cmake ninja make pkg-config autoconf automake libtoolize \
+                      gettext bison flex gperf nasm yasm patch python3 git curl; do
+            command -v "$tool" >/dev/null 2>&1 || echo "::warning::missing tool: $tool"
+          done
           x86_64-w64-mingw32-gcc -v 2>&1 | grep -o -- '--enable-threads=[a-z]*'
+          x86_64-w64-mingw32-g++-win32 --version | head -1
 
       # Waf derives the version from `git describe HEAD`; a checkout without
       # tags cannot be configured (AGENTS.md B9, wscript set_version).
