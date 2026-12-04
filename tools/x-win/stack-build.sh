@@ -470,8 +470,16 @@ build_waf() {
 	export PATH="$shim:$PATH"
 
 	"$waf" configure --prefix="$WIN_STACK_PREFIX" "${EXTRA_ARGS[@]}"
-	"$waf" build -j"$CROSS_JOBS"
-	"$waf" install
+
+	# waf_unit_test runs the test binaries from the build step onwards, not at
+	# configure time, so --notests has to go to every command.  A PE file
+	# cannot run on this host anyway (B5).
+	local -a build_args=(-j"$CROSS_JOBS")
+	if grep -qs 'waf_unit_test' wscript; then
+		build_args+=(--notests)
+	fi
+	"$waf" build "${build_args[@]}"
+	"$waf" install "${build_args[@]}"
 }
 
 # boost is only used for its headers by Ardour; build the few libraries that
