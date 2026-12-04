@@ -100,10 +100,26 @@ else
 	version_status=$?
 fi
 note "verify-ardour-run: --version exit status $version_status"
+
+# A subsystem:windows binary does not always inherit a usable stdout from Wine.
+# If the banner is missing although the probe succeeded, let cmd.exe write the
+# program's output into a file inside the prefix and read that instead.
+if ! grep -qF -- '(built using' "$log"; then
+	note 'verify-ardour-run: no banner on stdio, repeating with cmd.exe redirection'
+	version_file=$PWD/win-run/wine-version-cmd.log
+	rm -f "$version_file"
+	timeout 180 wine64 cmd /c \
+		"$(unix_to_win "$exe") --version > $(unix_to_win "$version_file") 2>&1" \
+		>>"$log" 2>&1 || true
+	if [ -f "$version_file" ]; then
+		cat "$version_file" >>"$log"
+	fi
+fi
+
 [ "$version_status" -eq 0 ] ||
 	die "--version exited with status $version_status; the binary does not even start"
 grep -qF -- '(built using' "$log" ||
-	die "--version printed no version banner"
+	die "--version printed no version banner, on stdio or through cmd.exe"
 
 # ---- 2. the program itself --------------------------------------------------
 gui_ok=0
