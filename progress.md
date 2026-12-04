@@ -451,6 +451,50 @@ gebaut (14 min); ein Release-Build braucht `--optimize`. Push-Trigger deckt
 `config.log`, `imports.txt`, `ardour-9.10.168.exe`, `win-log/*`); Auszüge in
 `WINDOWS-CROSSBUILD.md` („CI: the Ardour build itself").
 
+### 2026-12-04 — Wine-Gate: das gebaute Ardour startet (B5)
+
+**Erledigt** — Der Ardour-Job endet jetzt mit einem blockierenden Schritt, der
+die frische `ardour-9.10.176.exe` ausführt: `tools/x-win/bundle-ardour-for-wine.sh`
+baut den Baum, den Ardours Windows-Pfadcode erwartet (`bin/`, `lib/ardour9/`,
+`share/ardour9/`) und löst jeden Nicht-System-Import aller PE-Dateien in `bin/`
+und `lib/` auf; `tools/x-win/verify-ardour-run.sh` startet unter Xvfb
+(1280x1024x24) mit portablem Wine 10.0 (`$HOME/.wine-ardour`,
+`WINEDEBUG=err+module`) `--version` (muss mit Exit 0 enden) und `--no-splash`
+(PASS nur, solange der Prozess lebt und `Loading system configuration file`
+sowie `Detecting Audio/MIDI Devices` selbst meldet), danach Abbruch, Fensterliste
+und `%APPDATA%`-Dateien als Beleg. Der Log liegt im Artefakt
+(`win-run/wine-ardour.log`).
+
+**Befunde** — Grüner Lauf
+[47378507524](https://github.com/kai1973i/ardour/actions/runs/47378507524),
+Commit `db36ed0d33`: Job 51:18 min (Stack-Cache-Hit 5 s, configure 3 s, Build
+47:15 min, install 8 s, Bundle 7 s, Wine-Setup 9 s, Gate 133 s). Banner
+`Ardour9.10.176 (built using 9.10-176-gdb36ed0d33 and GCC version 13-posix)`,
+`--version` Exit 0, system_config aus dem Bundle geladen, Device-Erkennung nach
+83 ms, keine Fehlerzeilen. Zwei Fehler zeigte erst der Lauf, beide beim Linken
+unsichtbar: (1) `ogg.dll` fehlte, weil libogg als `libogg.dll` installiert wird,
+die Importbibliotheken aber `ogg.dll` verlangen (Fix in `post_install`);
+(2) `libportaudio.dll` fehlte, weil die Import-Closure nur `bin/` lief und die
+Abhängigkeit des PortAudio-Backends in `lib/ardour9/backends` nie ins Bundle kam
+(Closure deckt jetzt auch `lib/` ab, Ziel bleibt `bin/`).
+
+**Entscheidungen** — Fatale Marker sind nur Ladefehler (`import_dll`,
+`Unhandled exception`, `cannot load module`); ein fehlendes Audiogerät ist
+keiner, Ardour meldet es und zeigt seinen Dialog — das Gate hängt nicht daran.
+Ein Fenster-Titel wird nicht verlangt (die Liste war 8 s nach den Markern leer);
+Beleg sind die beiden Startmarker des Programms. Kosmetisch offen: GTK findet den
+`clearlooks`-Theme-Engine nicht (Bundle ohne `lib/gtk-2.0/engines`), Start läuft
+trotzdem.
+
+**Offen** — Session-Erzeugung, Audiofluss und UI-Bedienung sind nicht geprüft;
+der Prozess wird nach dem Beleg abgebrochen. `win-run/bundle-layout.txt` und der
+Wine-Log sind im Artefakt, die `*.exe` daneben (628 MB unkomprimiert).
+
+**Nachweise** — Job-Log Schritt „run the built Ardour under Wine (gate)" des
+Laufs 47378507524; Artefakt `ardour-cross-build` (152 MB) enthält
+`win-run/wine-ardour.log` mit dem PASS-Block; Abschnitt „B5: the built program
+runs" in `WINDOWS-CROSSBUILD.md`.
+
 ## Vorlagen für neue Einträge
 
 ```markdown

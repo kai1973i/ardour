@@ -23,7 +23,7 @@ lives next to it.
 | Dependency-stack builder | `tools/x-win/stack-build.sh`, 44 pins; M2 built (glib/gio), M3 in progress |
 | Runnable Windows application | `tools/x-win/build-demo.sh` → `demo.exe` (PE32+ GUI); runs under Wine 10, 150 self-test ticks, 150 paints, exit 0 |
 | CI (GitHub Actions) | `.github/workflows/windows-cross-demo.yml` (demo stack + Wine run) and `.github/workflows/windows-cross-ardour.yml` (Ardour itself) |
-| Ardour cross build (M0–M5) | M5 reached in CI: `./waf configure --dist-target=mingw` green, `./waf -j` green, `ardour-9.10.168.exe` is PE32+ GUI x86-64, `./waf install` lays out bin/lib/share — never started |
+| Ardour cross build (M0–M5) | M5 reached in CI: `./waf configure --dist-target=mingw` green, `./waf -j` green, `ardour-9.10.176.exe` is PE32+ GUI x86-64, `./waf install` lays out bin/lib/share, and the binary **starts under Wine** (gate step, run 47378507524) |
 | Packaging (NSIS) | existing scripts only, untested for this path |
 
 ## Documents
@@ -270,7 +270,7 @@ separate workflow, `.github/workflows/windows-build.yml` (the MSYS2 build on
 | Job | What it does |
 |---|---|
 | `script checks` | `bash -n` on `tools/x-win/*.sh`, `py_compile` of `check-options.py`, shellcheck as an advisory step |
-| `ardour` | host tools (only what the image lacks, every apt call under a timeout), tags and full history for waf's `git describe`, sources cache, `--fetch` + `--check-options`, dependency stack (cached), `./waf configure`, `./waf -j`, `file`/`objdump` evidence, `./waf install --destdir`, artifact `ardour-cross-build` |
+| `ardour` | host tools (only what the image lacks, every apt call under a timeout), tags and full history for waf's `git describe`, sources cache, `--fetch` + `--check-options`, dependency stack (cached), `./waf configure`, `./waf -j`, `file`/`objdump` evidence, `./waf install --destdir`, bundle + Wine run (below), artifact `ardour-cross-build` |
 
 The stack lives in its own prefix (`win-stack`), the build trees in `win-src`
 and `win-build`, logs in `win-log`. Two caches keep the 45-minute job short: the
@@ -291,14 +291,16 @@ started by hand with the manual trigger.
 
 | | |
 |---|---|
-| Run | [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087) on `kai1973i/ardour`, commit `d4d0d063c2`, event `push` |
-| `script checks` | success, 31 s |
-| `cross build Ardour` | success, 45:30 min total |
-| — stack | 13:41 min (821 s), ends with `sources fetched`/`stack built into …/win-stack` |
-| — `configure` | 2 s, `'configure' finished successfully` |
-| — `./waf -j` | 29:54 min (1794 s), 1797 tasks, `'build' finished successfully` |
-| — `install` | 6 s, `'install' finished successfully` |
-| Artifact | `ardour-cross-build`, 152 MB: `config.log`, `imports.txt`, `ardour-9.10.168.exe`, `win-log/*` |
+| Run | [47378507524](https://github.com/kai1973i/ardour/actions/runs/47378507524) on `kai1973i/ardour`, commit `db36ed0d33`, event `push` |
+| `script checks` | success, 19 s |
+| `cross build Ardour` | success, 51:18 min total (a slower runner; the first green run, [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087), took 45:30) |
+| — stack | cache hit, 5 s restore, 0 s build; the restore probe passes |
+| — `configure` | 3 s, `'configure' finished successfully` |
+| — `./waf -j` | 47:15 min (2835 s), 1797 tasks, `'build' finished successfully` |
+| — `install` | 8 s, `'install' finished successfully` |
+| — bundle | 7 s, 71 DLLs in `bin/`, 46 files in `lib/ardour9`, 1226 files in `share/ardour9` |
+| — Wine | 9 s setup, **133 s gate, PASS** |
+| Artifact | `ardour-cross-build`, 152 MB: `imports.txt`, `ardour-9.10.176.exe`, `win-run/bundle-layout.txt`, `win-run/wine-ardour.log`, `win-log/*` |
 
 Evidence from that run (`AGENTS.md` B11):
 
@@ -324,8 +326,86 @@ host path.
 `lib/ardour9/ardour-vst{,3}-scanner.exe`, `etc/ardour9/system_config`,
 `share/ardour9/{themes,icons,templates,…}`.
 
-The executable was built and inspected, never started: the job has no Windows
-or Wine gate (`AGENTS.md` B5 makes Wine a smoke test, not a build gate).
+### B5: the built program runs
+
+Building and linking was all this job proved at first, and `AGENTS.md` B5 asks
+for the program. The job therefore ends with a step that runs the fresh binary;
+it has no `continue-on-error` and a failure there turns the job red.
+
+**What the step does**
+
+1. `tools/x-win/bundle-ardour-for-wine.sh` assembles the tree Ardour expects on
+   Windows — `bin/`, `lib/ardour9/`, `share/ardour9/` (`libs/ardour/filesystem_paths.cc`
+   derives all three from the directory of the executable). Every non-system
+   import of every PE file in `bin/` *and* `lib/` is resolved by walking the
+   import tables, and an import that nothing provides fails the step instead of
+   producing a bundle that cannot load.
+2. `Wine 10.0` (portable Kron4ek build, same as the demo workflow) plus Xvfb
+   (`1280x1024x24`) and the X libraries it needs; the prefix is
+   `$HOME/.wine-ardour`, `WINEDEBUG=err+module`.
+3. `tools/x-win/verify-ardour-run.sh` demands two things and nothing weaker:
+   * `ardour-*.exe --version` **exits 0** and prints its banner;
+   * `ardour-*.exe --no-splash` is started and the *process stays alive* while
+     it reports `Loading system configuration file <bundle>/share/ardour9/system_config`
+     and `Detecting Audio/MIDI Devices`. Then the check terminates it, prints
+     the window list, the files Ardour wrote into `%APPDATA%` and the verdict.
+
+   Should a GUI-subsystem binary get no usable stdout, the check repeats the
+   probe through `cmd.exe` redirection before it decides anything; it never
+   passes on an empty log.
+
+**Output of the green run** (`db36ed0d33`, step "run the built Ardour under Wine (gate)"):
+```text
+verify-ardour-run: executable win-run/ardour/bin/ardour-9.10.176.exe
+verify-ardour-run: wine wine-10.0
+verify-ardour-run: --version exit status 0
+
+-- version banner --
+  Ardour9.10.176 (built using 9.10-176-gdb36ed0d33 and GCC version 13-posix)
+
+-- startup markers --
+  Ardour: [INFO]: Loading system configuration file Z:\home\runner\work\ardour\ardour\win-run\ardour\share\ardour9\system_config
+  Ardour: [INFO]: Detecting Audio/MIDI Devices
+  Ardour: [INFO]: Audio/MIDI Devices detection complete. Elapsed time: 83 ms
+
+-- error lines (not fatal unless they are load failures) --
+  (none)
+
+-- windows under Xvfb --
+  (no window titled Ardour listed; the X server may have been slow)
+
+PASS: the built Ardour starts under Wine
+  --version: exit status 0, banner printed
+  GUI: process alive when 'Loading system configuration file' and 'Detecting Audio/MIDI Devices' appeared,
+       then terminated by the check (a waiting session window has no exit status)
+```
+
+The same text is in the artifact (`win-run/wine-ardour.log`), together with the
+bundle layout and the full Wine output.
+
+**What only the run could find** — both were silent at link time:
+
+| What the gate reported | Cause and fix |
+|---|---|
+| `unresolved import ogg.dll` of `libFLAC.dll`, `libsndfile.dll`, `libvorbis-0.dll` | libogg's cmake target is `ogg`, but mingw's platform module forces the `lib` prefix onto the file: the stack shipped `libogg.dll` while every import library asks for `ogg.dll`. `post_install` in `stack-build.sh` now installs that name as well. |
+| `err:module:import_dll Library libportaudio.dll … not found` for `lib/ardour9/backends/portaudio_callback_backend.dll` | the bundler only walked the imports of `bin/`; the plugin's own dependency never entered the bundle. The walk now covers `lib/` too and resolves into `bin/`, where the loader looks. |
+
+**What this proves, and what it does not**
+
+* Proved: the PE32+ binary loads all its imports under a real Windows loader,
+  starts, finds its own data directories, reads its system configuration,
+  scans CPU features, loads plugin metadata and UI configuration, drives the
+  GTK main loop and reaches audio/MIDI device detection — it is a running
+  program, not a link result.
+* Not proved: that a session can be created, audio flows or the UI is usable.
+  Wine has no sound card here, so no engine is started, and the check kills the
+  process instead of leaving a session window open. The window list under Xvfb
+  was empty at that moment (the check waits 8 s after the markers), so no
+  screenshot is claimed; the evidence is the program's own two startup markers.
+* Known cosmetic gap: GTK cannot find the `clearlooks` theme engine
+  (`Gtk-WARNING … Unable to locate theme engine in module_path`) because the
+  bundle does not carry `lib/gtk-2.0/engines`; the UI falls back to a default
+  theme. It does not stop startup.
 
 ### What the Ardour build needed beyond the demo stack
 
@@ -363,6 +443,9 @@ Recorded as required by `AGENTS.md` B6/B11:
 | 8 | features off: JACK (`--with-backends=portaudio,dummy`), libusb, libwebsockets | no JACK on Windows; the libusb and libwebsockets pins stay `optional`, their `wscript` checks are optional and the features are therefore off | LV2, VST/VST3, Rubberband, Vamp and aubio stay on |
 | 9 | install prefix is the stack prefix (`--prefix=$WIN_STACK_PREFIX`), the layout is collected with `--destdir` | waf then finds its own paths and `pkg-config` stays inside the cross prefix | `win-stack/{bin,lib,share}/ardour9` |
 | 10 | build type stays waf's default (debug) | a release run needs `--optimize`, which is not part of this job | the artifact is a debug build |
+| 11 | the job runs the built binary under Wine instead of only inspecting it | `AGENTS.md` B5 asks for the program, and the import-only check could not see the `ogg.dll` and `libportaudio.dll` gaps | the job fails if the program does not start |
+| 12 | the Wine bundle is a reduced tree: `bin/`, `lib/ardour9/`, `share/ardour9/`, no NSIS, no video tools, no bundled media | `tools/x-win/package.sh` needs network resources and makensis, neither of which belongs in a build gate | the run proves the program, not the installer |
+| 13 | the run has no audio device (Wine has none under Xvfb) | nothing to configure in a container | Ardour reports "Detecting Audio/MIDI Devices" and no engine starts; the gate does not depend on one |
 
 ## Repository layout (relevant parts)
 
@@ -379,8 +462,10 @@ libs/backends/             alsa, coreaudio, dummy, jack, portaudio, pulseaudio
 tools/x-win/               Linux → Windows scripts (compile, package, cross-env)
 gtk2_ardour/               GTK frontend, Windows bundle code, icon
 .github/workflows/         Windows CI: windows-build.yml (MSYS2 UCRT64,
-                           native) and windows-cross-demo.yml (Linux cross
-                           build plus Wine run of the demo)
+                           native), windows-cross-demo.yml (Linux cross build
+                           plus Wine run of the demo) and
+                           windows-cross-ardour.yml (the same for Ardour, with
+                           its own Wine gate)
 ```
 
 ## Caveats
