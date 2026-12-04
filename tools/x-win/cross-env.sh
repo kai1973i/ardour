@@ -110,7 +110,11 @@ export RUNTIME_LINK_FLAGS
 # the strict flags.
 RUNTIME_DLL_LINK_FLAGS="$RUNTIME_LINK_FLAGS -Wl,--allow-multiple-definition"
 export RUNTIME_DLL_LINK_FLAGS
-export LDFLAGS="${LDFLAGS:-} -L$WIN_STACK_PREFIX/lib $RUNTIME_LINK_FLAGS"
+# --allow-multiple-definition: glibmm and sigc++ DLLs export _Unwind_Resume,
+# which the static libgcc_eh also brings in, so every link that pulls in both
+# reports a multiple definition.  The same flag is already part of
+# RUNTIME_DLL_LINK_FLAGS for the stack itself.
+export LDFLAGS="${LDFLAGS:-} -L$WIN_STACK_PREFIX/lib $RUNTIME_LINK_FLAGS -Wl,--allow-multiple-definition"
 
 # ---------------------------------------------------------------------------
 # pkg-config isolation (AGENTS.md B4)
