@@ -404,7 +404,8 @@ EOF
 	./b2 -j"$CROSS_JOBS" \
 		--user-config="$CROSS_BUILD/boost-user-config.jam" \
 		--layout=system --prefix="$WIN_STACK_PREFIX" \
-		target-os=windows threading=multi link=shared runtime-link=shared \
+		target-os=windows architecture=x86 address-model=64 variant=release \
+		threading=multi link=shared runtime-link=shared \
 		toolset=gcc "${with[@]}" install
 }
 
