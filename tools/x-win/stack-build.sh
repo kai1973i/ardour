@@ -134,11 +134,16 @@ portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/ar
 aubio|0.4.9|waf|plugins|optional|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs
 libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2|ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575|--disable-udev --disable-tests-build
 libwebsockets|4.3.3|cmake|plugins|optional|https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.3.3.tar.gz|6fd33527b410a37ebc91bb64ca51bdabab12b076bc99d153d7c5dd405e4bdf90|-DLWS_WITH_SSL=OFF -DLWS_WITHOUT_TESTAPPS=ON -DLWS_WITH_STATIC=OFF -DLWS_WITH_MINIMAL_EXAMPLES=OFF
-# Dr. Mingw needs a win32-thread toolchain (its cmake stops with "Win32 threads
+# Dr. Mingw is fetched from git ("git+cmake") because its tarball has no
+# submodules: libdwarf, zlib and libstdc++-free helpers live in
+# thirdparty/<name>. The tag is pinned by the commit it names instead of by a
+# tarball checksum.
+#
+# It also needs a win32-thread toolchain (its cmake stops with "Win32 threads
 # required", because it does not want the libwinpthread dependency), so this one
 # library is built with the win32 variant of the same gcc. Its C ABI exports are
 # what Ardour links against, so the posix stack is unaffected.
-drmingw|0.9.13|cmake|plugins|optional|https://github.com/jrfonseca/drmingw/archive/refs/tags/0.9.13.tar.gz|a5c0c10734ba1faa238564821ed04724cee6c8206064c65abc42b58488af54b9|-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-win32 -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-win32
+drmingw|0.9.13|git+cmake|plugins|optional|https://github.com/jrfonseca/drmingw.git|5dc71ed07394ffc0abbc22bae3c38a8ba76fdc28|-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-win32 -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-win32
 TABLE
 }
 
@@ -276,6 +281,38 @@ prepare_source() {
 	# strips the top-level directory, so every source tree has the same layout
 	tar -xf "$tarball" -C "$dir" --strip-components=1
 	: >"$dir/.prepared"
+	printf '%s' "$dir"
+}
+
+# A tarball cannot carry git submodules, so a row that needs them is cloned from
+# its tag with --recurse-submodules and pinned by the commit that tag names. The
+# checkout lives in the source cache; the build happens on a copy in
+# $CROSS_BUILD, so object files never land in the cache.
+prepare_git_source() {
+	local name=$1 version=$2 url=$3 commit=$4 cached dir got
+
+	command -v git >/dev/null 2>&1 || cross_die "$name needs git to fetch its sources"
+
+	cached="$CROSS_SRC/git/$name-$version"
+	if [ -d "$cached/.git" ] \
+		&& [ "$(git -C "$cached" rev-parse HEAD 2>/dev/null)" = "$commit" ]; then
+		:
+	else
+		mkdir -p "$CROSS_SRC/git"
+		printf 'clone: %s %s\n' "$name" "$version" >&2
+		rm -rf "$cached"
+		git clone --quiet --depth 1 --branch "$version" \
+			--recurse-submodules --shallow-submodules \
+			"$url" "$cached" >&2 \
+			|| cross_die "cloning $name $version failed"
+		got=$(git -C "$cached" rev-parse HEAD)
+		[ "$got" = "$commit" ] \
+			|| cross_die "$name $version is $got, expected $commit"
+	fi
+
+	dir=$(src_dir_for "$name")
+	rm -rf "$dir"
+	cp -a "$cached" "$dir"
 	printf '%s' "$dir"
 }
 
@@ -497,16 +534,21 @@ run_buildsystem() {
 build_row() {
 	local name=$1 version=$2 bs=$3 url=$4 sha=$5 raw=$6
 	local tarball dir log
+	local buildsystem=${bs#git+}
 
-	tarball=$(fetch_one "$name" "$version" "$url" "$sha")
-	dir=$(prepare_source "$name" "$tarball")
+	if [ "$buildsystem" != "$bs" ]; then
+		dir=$(prepare_git_source "$name" "$version" "$url" "$sha")
+	else
+		tarball=$(fetch_one "$name" "$version" "$url" "$sha")
+		dir=$(prepare_source "$name" "$tarball")
+	fi
 	log="$CROSS_LOG/$name-$version.log"
 
 	mkdir -p "$CROSS_LOG"
 	write_meson_cross_file
 
 	printf 'build: %s %s (%s)\n' "$name" "$version" "$bs"
-	if ! ( cd "$dir" && run_buildsystem "$name" "$bs" "$raw" ) >>"$log" 2>&1; then
+	if ! ( cd "$dir" && run_buildsystem "$name" "$buildsystem" "$raw" ) >>"$log" 2>&1; then
 		printf '\n--- last lines of %s ---\n' "$log" >&2
 		tail -n 25 "$log" >&2
 		cross_die "building $name $version failed"
@@ -606,7 +648,10 @@ case "$MODE" in
 		;;
 	fetch)
 		while IFS='|' read -r name version bs stage kind url sha raw; do
-			fetch_one "$name" "$version" "$url" "$sha" >/dev/null
+			case "$bs" in
+				git+*) prepare_git_source "$name" "$version" "$url" "$sha" >/dev/null ;;
+				*) fetch_one "$name" "$version" "$url" "$sha" >/dev/null ;;
+			esac
 		done < <(rows)
 		printf 'sources fetched into %s\n' "$CROSS_SRC"
 		;;
