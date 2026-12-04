@@ -23,7 +23,7 @@ lives next to it.
 | Dependency-stack builder | `tools/x-win/stack-build.sh`, 44 pins; M2 built (glib/gio), M3 in progress |
 | Runnable Windows application | `tools/x-win/build-demo.sh` → `demo.exe` (PE32+ GUI); runs under Wine 10, 150 self-test ticks, 150 paints, exit 0 |
 | CI (GitHub Actions) | `.github/workflows/windows-cross-demo.yml` (demo stack + Wine run) and `.github/workflows/windows-cross-ardour.yml` (Ardour itself) |
-| Ardour cross build (M0–M5) | M5 reached in CI: `./waf configure --dist-target=mingw` green, `./waf -j` green, `ardour-9.10.176.exe` is PE32+ GUI x86-64, `./waf install` lays out bin/lib/share, and the binary **starts under Wine** (gate step, run 47378507524) |
+| Ardour cross build (M0–M5) | M5 reached in CI: `./waf configure --dist-target=mingw` green, `./waf -j` green, `ardour-9.10.181.exe` is PE32+ GUI x86-64, `./waf install` lays out bin/lib/share, the binary **starts under Wine** (gate step), and the gated tree is downloadable from the `windows-cross-latest` release (run 47411281735) |
 | Packaging (NSIS) | existing scripts only, untested for this path |
 
 ## Documents
@@ -270,7 +270,19 @@ separate workflow, `.github/workflows/windows-build.yml` (the MSYS2 build on
 | Job | What it does |
 |---|---|
 | `script checks` | `bash -n` on `tools/x-win/*.sh`, `py_compile` of `check-options.py`, shellcheck as an advisory step |
-| `ardour` | host tools (only what the image lacks, every apt call under a timeout), tags and full history for waf's `git describe`, sources cache, `--fetch` + `--check-options`, dependency stack (cached), `./waf configure`, `./waf -j`, `file`/`objdump` evidence, `./waf install --destdir`, bundle + Wine run (below), artifact `ardour-cross-build` |
+| `ardour` | host tools (only what the image lacks, every apt call under a timeout), tags and full history for waf's `git describe`, sources cache, `--fetch` + `--check-options`, dependency stack (cached), `./waf configure`, `./waf -j`, `file`/`objdump` evidence, `./waf install --destdir`, bundle + Wine run (below), release upload, artifact `ardour-cross-build` |
+
+The download for a user is the release, not the Actions tab:
+
+* [releases/tag/windows-cross-latest](https://github.com/kai1973i/ardour/releases/tag/windows-cross-latest)
+  carries `ardour-cross-windows-x86_64.tar.xz`, the tree the gate started.
+* It is one stable prerelease, rewritten by each run (`gh release upload
+  --clobber`, notes with commit and run link). Prerelease on purpose: a debug
+  cross build must not take the "latest release" badge of the repository.
+* The job needs `contents: write` for that step and skips it on
+  `pull_request` events, where a fork's token is read-only anyway.
+* `.github/workflows/windows-cross-ardour.yml` is unchanged for
+  `.github/workflows/windows-build.yml` rules (`AGENTS.md` B7).
 
 The stack lives in its own prefix (`win-stack`), the build trees in `win-src`
 and `win-build`, logs in `win-log`. Two caches keep the 45-minute job short: the
@@ -291,17 +303,18 @@ started by hand with the manual trigger.
 
 | | |
 |---|---|
-| Run | [47399682646](https://github.com/kai1973i/ardour/actions/runs/47399682646) on `kai1973i/ardour`, commit `48c1828607`, event `push` |
-| `script checks` | success, 20 s |
-| `cross build Ardour` | success, 34:20 min total (the same steps took 33:55 in [47393317854](https://github.com/kai1973i/ardour/actions/runs/47393317854), and 51:18 on the slower runner of [47378507524](https://github.com/kai1973i/ardour/actions/runs/47378507524); the first green run, [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087), took 45:30) |
-| — stack | cache hit, 6 s restore, 0 s build; the restore probe passes |
-| — `configure` | 2 s, `'configure' finished successfully` |
-| — `./waf -j` | 29:36 min (1776 s), `'build' finished successfully` |
+| Run | [47411281735](https://github.com/kai1973i/ardour/actions/runs/47411281735) on `kai1973i/ardour`, commit `0423b35346`, event `push`, 2026-12-04 19:43:36 → 20:18:23 UTC |
+| `script checks` | success, 25 s |
+| `cross build Ardour` | success, 34:44 min total (34:20 in [47399682646](https://github.com/kai1973i/ardour/actions/runs/47399682646), 33:55 in [47393317854](https://github.com/kai1973i/ardour/actions/runs/47393317854), 51:18 on the slower runner of [47378507524](https://github.com/kai1973i/ardour/actions/runs/47378507524); the first green run, [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087), took 45:30) |
+| — stack | cache hit, 7 s restore, 0 s build; the restore probe passes |
+| — `configure` | 3 s, `'configure' finished successfully` |
+| — `./waf -j` | 29:44 min (1784 s), `'build' finished successfully` |
 | — `install` | 6 s, `'install' finished successfully` |
-| — bundle | 9 s: 74 files in `bin/`, 47 in `lib/ardour9`, 1 theme engine in `lib/gtk-2.0/engines`, 1226 in `share/ardour9` |
-| — strip | 2 s, bundle 1.6 G → 156 M |
-| — Wine | 7 s setup, **133 s gate, PASS** |
-| Artifact | `ardour-cross-build`, 203 MiB (212,914,187 bytes), 1348 files: the complete runnable tree `win-run/ardour/{bin,lib,share}`, plus `imports.txt`, `win-run/bundle-layout.txt`, `win-run/wine-ardour.log`, `win-log/*` |
+| — bundle | 8 s: 75 files in `bin/`, 63 in `lib/` (47 of them `lib/ardour9`, plus `lib/gtk-2.0/engines/libclearlooks.dll`), 1477 in `share/` |
+| — strip | 1 s, bundle 1.6 G → 156 M |
+| — Wine | 10 s setup, **133 s gate, PASS** (`ardour-9.10.181.exe`, banner `9.10-181-g0423b35346`) |
+| — release | 34 s: `ardour-cross-windows-x86_64.tar.xz`, 30,153,016 bytes (29 MiB), attached to `windows-cross-latest` |
+| Artifact | `ardour-cross-build`, 51.3 MiB (53,847,794 bytes), **1347 files**: the complete runnable tree `win-run/ardour/{bin,lib,share}` with exactly one `.exe` (`bin/ardour-9.10.181.exe`), plus `imports.txt`, `win-run/bundle-layout.txt`, `win-run/wine-ardour.log`, `win-log/*` |
 
 Evidence from that run (`AGENTS.md` B11):
 
@@ -361,8 +374,15 @@ it has no `continue-on-error` and a failure there turns the job red.
    Should a GUI-subsystem binary get no usable stdout, the check repeats the
    probe through `cmd.exe` redirection before it decides anything; it never
    passes on an empty log.
+5. The tree the gate started is packed (`ardour-cross-windows-x86_64.tar.xz`)
+   and attached to the `windows-cross-latest` prerelease. Only a green gate
+   reaches that step, so the download is always a tree that was started, not
+   only linked. The archive holds the tree alone — no second copy of
+   `ardour-*.exe` at its root, which is what made earlier downloads look like a
+   program while it was one file without DLLs or data.
 
-**Output of the green run** (`48c1828607`, step "run the built Ardour under Wine (gate)"):
+**Output of the green run** (`0423b35346`, step "run the built Ardour under Wine (gate)";
+the same block with `48c1828607` and `ardour-9.10.179.exe` came from run 47399682646):
 ```text
 verify-ardour-run: executable win-run/ardour/bin/ardour-9.10.179.exe
 verify-ardour-run: wine wine-10.0
@@ -393,6 +413,8 @@ bundle layout and the full Wine output.
 
 **What the artifact gives you** — it is the runnable tree, not a single
 program: unpack it and run `win-run/ardour/bin/ardour-<version>.exe` on Windows.
+That `.exe` exists once, inside the tree; the archive root no longer carries a
+second, unusable copy of it (the artifact path lists `win-run/ardour/**` only).
 Every DLL the loader asks for, `lib/ardour9` with the backends, surfaces, LV2
 and vamp plugins, and `share/ardour9` with themes, icons and the system
 configuration sit beside it. Until `0337707037` the artifact carried only
@@ -467,6 +489,7 @@ Recorded as required by `AGENTS.md` B6/B11:
 | 12 | the Wine bundle is a reduced tree: `bin/`, `lib/ardour9/`, `share/ardour9/`, no NSIS, no video tools, no bundled media | `tools/x-win/package.sh` needs network resources and makensis, neither of which belongs in a build gate | the run proves the program, not the installer |
 | 13 | the run has no audio device (Wine has none under Xvfb) | nothing to configure in a container | Ardour reports "Detecting Audio/MIDI Devices" and no engine starts; the gate does not depend on one |
 | 14 | the bundle is stripped (`--strip-all`) before the gate runs and before it is uploaded | a debug build is 1.6 GB and the artifact must be a download somebody can use | the artifact is 156 MB, is exactly the tree the gate started, and imports, exports and behaviour are unchanged |
+| 15 | a green run writes a `windows-cross-latest` prerelease in this repository | the download belongs where somebody looks for one, and the Actions artifact expires | every green push run replaces that one asset; the job needs `contents: write`, PR runs are read-only; a debug cross build is marked prerelease so it does not become the repository's "latest release" |
 
 ## Repository layout (relevant parts)
 

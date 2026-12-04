@@ -23,6 +23,45 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
+### 2026-12-04 — Artefakt ohne zweite Exe, Download im Release, master zurückgesetzt
+
+**Erledigt** — Der Artefaktpfad enthielt zusätzlich zu `win-run/ardour/**`
+noch `build/gtk2_ardour/ardour*.exe`; damit lag dieselbe Exe zweimal im
+Download, einmal ohne DLLs und Daten daneben. Der Pfad ist entfernt, der Job
+lädt nur noch den Baum hoch, den das Gate gestartet hat. Neu ist ein Schritt
+„publish the runnable tree as a release“: er packt diesen Baum als
+`ardour-cross-windows-x86_64.tar.xz` und hängt ihn an die Prerelease
+`windows-cross-latest` (`gh release upload --clobber`, Notizen mit Commit und
+Run-Link). Der Job hat dafür `contents: write`, auf `pull_request` läuft der
+Schritt nicht. Die `README` nennt jetzt Download, Entpacken und Start.
+
+**master** — Der Ref stand auf `8412939aa1` (drei Commits über `8084ea51ae`:
+`0337707037`, `f1bd72aba4`, `8412939aa1`; Inhalt identisch mit `8084ea51ae`,
+Tree `3b37e12a18`). `8084ea51ae` ist Vorfahre des Tips, ein Vorwärts-Update
+also unmöglich; der Ref wurde erzwungen auf
+`8084ea51ae1580dc73f2e16fddc0afdf20061838` gesetzt. Die drei Commits bleiben
+über den Arbeitsbranch erreichbar, es ging kein Objekt verloren.
+
+**Grüner Lauf** —
+[47411281735](https://github.com/kai1973i/ardour/actions/runs/47411281735),
+Commit `0423b35346`: 19:43:36 → 20:18:23 UTC, Job 34:44 min (Stack-Cache 7 s,
+configure 3 s, Build 29:44 min/1784 s, install 6 s, Bundle 8 s, Strip 1 s:
+1,6 G → 156 M, Wine-Setup 10 s, Gate 133 s PASS, Release 34 s, Upload 12 s).
+Gate: `ardour-9.10.181.exe`, Banner `Ardour9.10.181 (built using
+9.10-181-g0423b35346 and GCC version 13-posix)`, `--version` Exit 0,
+Device-Erkennung, keine Ladefehler. Artefakt `ardour-cross-build`: 53.847.794
+Bytes (51,3 MiB), **1347 Dateien** statt 1348 — genau die entfernte Exe; die
+Protokollzeile des Schritts listet nur `config.log`, `imports.txt`,
+`win-run/ardour/**`, die drei Logs und `win-log`. Release-Asset:
+`ardour-cross-windows-x86_64.tar.xz`, 30.153.016 Bytes (29 MiB), Inhalt 1617
+Einträge: `ardour/bin` (75, darunter **eine** `ardour-9.10.181.exe`),
+`ardour/lib` (64, inkl. `gtk-2.0/engines/libclearlooks.dll`), `ardour/share`
+(1477). Kein `build/`-Pfad im Archiv.
+
+**Offen** — Start auf echtem Windows weiterhin ungeprüft; die Release-Notizen
+und das Asset werden von jedem grünen Push-Lauf ersetzt, ein Lauf auf
+`pull_request` schreibt nichts.
+
 ### 2026-12-04 — Artefakt ist der lauffähige Baum, fehlende Theme-Engine behoben
 
 **Erledigt** — `tools/x-win/bundle-ardour-for-wine.sh` legt jetzt
