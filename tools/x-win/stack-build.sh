@@ -124,7 +124,7 @@ sord|0.16.16|meson|plugins|required|https://download.drobilla.net/sord-0.16.16.t
 sratom|0.6.16|meson|plugins|required|https://download.drobilla.net/sratom-0.6.16.tar.xz|71c157991183e53d0555393bb4271c75c9b5f5dab74a5ef22f208bb22de322c4|-Dtests=disabled -Ddocs=disabled
 lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz|912f9d025a6b5d96244d8dc51e75dbfc6793e39876b53c196dba1662308db7f0|-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Dbindings_cpp=disabled -Ddocs=disabled -Dhtml=disabled -Dsinglehtml=disabled
 lv2|1.18.10|meson|plugins|required|https://github.com/lv2/lv2/archive/refs/tags/v1.18.10.tar.gz|250a9a213551795f7f11ea44ae1013a1a9ee2dbb910dc2616a954797bd0e272f|-Dplugins=disabled -Dtests=disabled -Ddocs=disabled
-portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz|47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def|-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
+portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz|47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def|-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_BUILD_TESTS=OFF -DPA_BUILD_EXAMPLES=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
 # -- optional: only when named explicitly ------------------------------
 aubio|0.4.9|waf|plugins|optional|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs
 libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2|ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575|--disable-udev --disable-tests-build
@@ -508,7 +508,12 @@ post_install() {
 		zlib)
 			# zlib's own zlib.pc.cmakein asks for -lz while the MinGW build
 			# installs libzlib.dll.a; MSYS2 ships both names for this reason.
-			ln -sf libzlib.dll.a "$WIN_STACK_PREFIX/lib/libz.dll.a"
+			for f in libzlib.dll.a libz.a libzlib.a; do
+				[ -f "$WIN_STACK_PREFIX/lib/$f" ] && break
+				f=""
+			done
+			[ -n "$f" ] || cross_die "zlib installed no library to link against"
+			ln -sf "$f" "$WIN_STACK_PREFIX/lib/libz.dll.a"
 			;;
 		drmingw)
 			# drmingw installs its DLLs as LIBRARY artifacts, which CMake

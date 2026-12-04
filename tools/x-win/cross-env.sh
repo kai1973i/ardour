@@ -97,7 +97,10 @@ export CPPFLAGS="${CPPFLAGS:-} -I$WIN_STACK_PREFIX/include"
 # files the toolchain does not have. Link both statically instead; it is the
 # documented deviation from AGENTS.md B3. Meson needs the same flags in its
 # cross file, cmake on its linker command line (both set by stack-build.sh).
-RUNTIME_LINK_FLAGS="-static-libgcc -static-libstdc++"
+# -L$WIN_STACK_PREFIX/lib: some libraries link stack dependencies by bare name
+# (-lz in taglib's cmake, for instance), which only works when the stack libdir
+# is on the linker search path.
+RUNTIME_LINK_FLAGS="-static-libgcc -static-libstdc++ -L$WIN_STACK_PREFIX/lib"
 export RUNTIME_LINK_FLAGS
 # A C++ shared library linked with -static-libgcc exports the unwind helpers it
 # pulled from libgcc_eh.a, so the next C++ DLL that links libgcc statically sees
