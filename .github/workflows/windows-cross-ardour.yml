@@ -206,7 +206,7 @@ jobs:
           for probe in "$WIN_STACK_PREFIX/lib/pkgconfig/glib-2.0.pc" \
                        "$WIN_STACK_PREFIX/lib/pkgconfig/fftw3f.pc" \
                        "$WIN_STACK_PREFIX/lib/pkgconfig/aubio.pc" \
-                       "$WIN_STACK_PREFIX/lib/libfftw3f_threads.dll.a" \
+                       "$WIN_STACK_PREFIX/lib/libfftw3f_threads.a" \
                        "$WIN_STACK_PREFIX/include/exchndl.h" \
                        "$WIN_STACK_PREFIX/bin/libexchndl.dll"; do
             test -e "$probe" || { echo "::error::stack cache is missing $probe"; exit 1; }
