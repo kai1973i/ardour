@@ -132,7 +132,7 @@ sratom|0.6.16|meson|plugins|required|https://download.drobilla.net/sratom-0.6.16
 lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz|912f9d025a6b5d96244d8dc51e75dbfc6793e39876b53c196dba1662308db7f0|-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Dbindings_cpp=disabled -Ddocs=disabled -Dhtml=disabled -Dsinglehtml=disabled
 portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz|47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def|-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_BUILD_TESTS=OFF -DPA_BUILD_EXAMPLES=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
 # -- optional: only when named explicitly ------------------------------
-aubio|0.4.9|waf|plugins|optional|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs
+aubio|0.4.9|waf|plugins|required|https://aubio.org/pub/aubio-0.4.9.tar.bz2|d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da|--disable-docs --disable-examples --disable-tests --with-target-platform=win64 --libdir=$WIN_STACK_PREFIX/lib
 libusb|1.0.27|autotools|plugins|optional|https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2|ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575|--disable-udev --disable-tests-build
 libwebsockets|4.3.3|cmake|plugins|optional|https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.3.3.tar.gz|6fd33527b410a37ebc91bb64ca51bdabab12b076bc99d153d7c5dd405e4bdf90|-DLWS_WITH_SSL=OFF -DLWS_WITHOUT_TESTAPPS=ON -DLWS_WITH_STATIC=OFF -DLWS_WITH_MINIMAL_EXAMPLES=OFF
 # Dr. Mingw is fetched from git ("git+cmake") because its tarball has no
@@ -433,9 +433,35 @@ build_waf() {
 	local raw=$1
 	split_args "$raw"
 
-	./waf configure --prefix="$WIN_STACK_PREFIX" "${EXTRA_ARGS[@]}"
-	./waf build -j"$CROSS_JOBS"
-	./waf install
+	# Two helpers this build environment needs for waf projects:
+	#
+	#  * Some releases bundle a waf that predates Python 3.12: aubio 0.4.9
+	#    carries waf 2.0.14, which imports the removed `imp` module and opens
+	#    files in the removed 'rU' mode.  When the bundled waf cannot even
+	#    start, the waf this repository carries builds the tree instead; its
+	#    waflib has to replace the bundled one because the working directory
+	#    shadows the module search path.
+	#  * aubio's export generator shells out to plain `nm`/`python`.
+	local waf=./waf
+	if ! python3 ./waf --version >/dev/null 2>&1; then
+		echo "cross-env: the bundled waf does not run here, using the repository's waf"
+		waf="$(cd "$script_dir/../.." && pwd)/waf"
+		rm -rf waflib
+	fi
+
+	local shim=$CROSS_BUILD/bin-shim
+	mkdir -p "$shim"
+	if [ ! -x "$shim/python" ]; then
+		ln -sf "$(command -v python3)" "$shim/python"
+	fi
+	if [ ! -x "$shim/nm" ] && command -v x86_64-w64-mingw32-nm >/dev/null 2>&1; then
+		ln -sf "$(command -v x86_64-w64-mingw32-nm)" "$shim/nm"
+	fi
+	export PATH="$shim:$PATH"
+
+	"$waf" configure --prefix="$WIN_STACK_PREFIX" "${EXTRA_ARGS[@]}"
+	"$waf" build -j"$CROSS_JOBS"
+	"$waf" install
 }
 
 # boost is only used for its headers by Ardour; build the few libraries that

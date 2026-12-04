@@ -53,9 +53,10 @@ env:
   CROSS_BUILD: ${{ github.workspace }}/win-build
   CROSS_LOG: ${{ github.workspace }}/win-log
   # drmingw is what Ardour's configure insists on for --dist-target=mingw
-  # (HAVE_DRMINGW).  libusb, libwebsockets and aubio stay out for now: their
+  # (HAVE_DRMINGW).  libusb and libwebsockets stay out for now: their
   # pkg-config checks are optional in wscript, so those features are off and
-  # recorded as such.
+  # recorded as such.  aubio is required by libs/ardour and libs/vamp-plugins,
+  # so it is part of the stack itself.
   STACK_EXTRA: drmingw
 
 jobs:
@@ -206,7 +207,7 @@ jobs:
           . tools/x-win/cross-env.sh
           for pc in glib-2.0 gio-windows-2.0 glibmm-2.4 giomm-2.4 cairo pangocairo \
                     sigc++-2.0 sndfile libcurl libarchive liblo taglib vamp-sdk \
-                    vamp-hostsdk rubberband fftw3f lv2; do
+                    vamp-hostsdk rubberband fftw3f aubio lv2; do
             if pkg-config --exists "$pc"; then
               printf 'ok      %-14s %s\n' "$pc" "$(pkg-config --modversion "$pc")"
             else
