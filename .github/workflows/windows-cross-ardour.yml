@@ -83,7 +83,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
+      # wscript's set_version() runs `git describe HEAD`; that needs the
+      # history a default (depth 1) checkout does not have, and the tags below
+      # only help once the commits they point at are present.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: host toolchain and build tools
         env:
