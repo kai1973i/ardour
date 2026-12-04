@@ -106,7 +106,7 @@ pangomm|2.46.4|meson|bindings|required|https://download.gnome.org/sources/pangom
 boost|1.86.0|custom|bindings|required|https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2|1bed88e40401b2cb7a1f76d4bab499e352fa4d0c5f31c0dbae64e24d34d7513b|
 # -- audio: I/O and file formats ------------------------------------------
 libogg|1.3.5|cmake|audio|required|https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.xz|c4d91be36fc8e54deae7575241e03f4211eb102afb3fc0775fbbc1b740016705|-DINSTALL_DOCS=OFF -DBUILD_SHARED_LIBS=ON
-libvorbis|1.3.7|cmake|audio|required|https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz|b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b| -DBUILD_SHARED_LIBS=ON
+libvorbis|1.3.7|autotools|audio|required|https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz|b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b|
 flac|1.4.3|cmake|audio|required|https://downloads.xiph.org/releases/flac/flac-1.4.3.tar.xz|6c58e69cd22348f441b861092b825e591d0b822e106de6eb0ee4d05d27205b70|-DBUILD_TESTING=OFF -DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OGG=ON -DBUILD_SHARED_LIBS=ON
 libsndfile|1.2.2|cmake|audio|required|https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz|3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e|-DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON
 libsamplerate|0.2.2|cmake|audio|required|https://github.com/libsndfile/libsamplerate/releases/download/0.2.2/libsamplerate-0.2.2.tar.xz|3258da280511d24b49d6b08615bbe824d0cacc9842b0e4caf11c52cf2b043893|-DLIBSAMPLERATE_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
