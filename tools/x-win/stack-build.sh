@@ -83,8 +83,8 @@ libraries() {
 zlib|1.3.1|cmake|base|required|https://zlib.net/fossils/zlib-1.3.1.tar.gz|9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23|-DZLIB_BUILD_EXAMPLES=OFF
 libffi|3.4.6|autotools|base|required|https://github.com/libffi/libffi/releases/download/v3.4.6/libffi-3.4.6.tar.gz|b0dea9df23c863a7a50e825440f3ebffabd65df1497108e5d437747843895a4e|
 pcre2|10.44|cmake|base|required|https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.44/pcre2-10.44.tar.bz2|d34f02e113cf7193a1ebf2770d3ac527088d485d4e047ed10e5d217c6ef5de96|-DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_JIT=ON -DPCRE2_BUILD_TESTS=OFF
-libiconv|1.17|autotools|base|required|https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.17.tar.gz|8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313|
-gettext|0.22.5|autotools|base|required|https://ftp.gnu.org/pub/gnu/gettext/gettext-0.22.5.tar.gz|ec1705b1e969b83a9f073144ec806151db88127f5e40fe5a94cb6c8fa48996a0|--disable-java --disable-csharp --disable-rpath --without-emacs
+libiconv|1.17|autotools|base|required|https://ftpmirror.gnu.org/libiconv/libiconv-1.17.tar.gz|8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313|
+gettext|0.22.5|autotools|base|required|https://ftpmirror.gnu.org/gettext/gettext-0.22.5.tar.gz|ec1705b1e969b83a9f073144ec806151db88127f5e40fe5a94cb6c8fa48996a0|--disable-java --disable-csharp --disable-rpath --without-emacs
 expat|2.6.3|cmake|base|required|https://github.com/libexpat/libexpat/releases/download/R_2_6_3/expat-2.6.3.tar.gz|17aa6cfc5c4c219c09287abfc10bc13f0c06f30bb654b28bfe6f567ca646eb79|-DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF
 libxml2|2.13.4|autotools|base|required|https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.4.tar.xz|65d042e1c8010243e617efb02afda20b85c2160acdbfbcb5b26b80cec6515650|--without-python --without-lzma
 glib|2.80.4|meson|base|required|https://download.gnome.org/sources/glib/2.80/glib-2.80.4.tar.xz|24e029c5dfc9b44e4573697adf33078a9827c48938555004b3b9096fa4ea034f|-Dtests=false -Dinstalled_tests=false -Ddocumentation=false -Dman=false -Dselinux=disabled -Dlibmount=disabled
@@ -230,7 +230,9 @@ fetch_one() {
 	if [ ! -s "$tarball" ]; then
 		mkdir -p "$CROSS_SRC"
 		printf 'fetch: %s %s\n' "$name" "$version" >&2
-		curl -fL --retry 3 --retry-delay 2 -o "$tarball.part" "$url"
+		curl -fL --retry 5 --retry-delay 3 --retry-connrefused \
+			--connect-timeout 30 --max-time 1200 \
+			-o "$tarball.part" "$url"
 		mv "$tarball.part" "$tarball"
 	fi
 

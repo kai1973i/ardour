@@ -93,6 +93,28 @@ jobs:
       - name: tags for waf's version detection
         run: git fetch --tags --force https://github.com/Ardour/ardour.git
 
+      # Sources have their own cache: a stack build that fails halfway still
+      # keeps the tarballs for the next attempt, and a flaky download host then
+      # only costs one retry instead of the whole download set.
+      - name: restore the sources
+        id: src-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CROSS_SRC }}
+          key: ardour-src-v1-${{ hashFiles('tools/x-win/stack-build.sh') }}
+
+      - name: fetch the sources
+        run: |
+          . tools/x-win/cross-env.sh
+          tools/x-win/stack-build.sh --fetch
+
+      - name: save the sources
+        if: steps.src-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CROSS_SRC }}
+          key: ${{ steps.src-cache.outputs.cache-primary-key }}
+
       - name: restore the dependency stack
         id: stack-cache
         uses: actions/cache/restore@v4
