@@ -208,7 +208,7 @@ jobs:
                        "$WIN_STACK_PREFIX/lib/pkgconfig/aubio.pc" \
                        "$WIN_STACK_PREFIX/lib/libfftw3f_threads.a" \
                        "$WIN_STACK_PREFIX/include/exchndl.h" \
-                       "$WIN_STACK_PREFIX/bin/libexchndl.dll"; do
+                       "$WIN_STACK_PREFIX/bin/exchndl.dll"; do
             test -e "$probe" || { echo "::error::stack cache is missing $probe"; exit 1; }
           done
           echo "restored stack looks complete"
