@@ -111,8 +111,8 @@ flac|1.4.3|cmake|audio|required|https://downloads.xiph.org/releases/flac/flac-1.
 opus|1.4|autotools|audio|required|https://downloads.xiph.org/releases/opus/opus-1.4.tar.gz|c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f|--disable-doc --disable-extra-programs
 libsndfile|1.2.2|cmake|audio|required|https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz|3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e|-DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON
 libsamplerate|0.2.2|cmake|audio|required|https://github.com/libsndfile/libsamplerate/releases/download/0.2.2/libsamplerate-0.2.2.tar.xz|3258da280511d24b49d6b08615bbe824d0cacc9842b0e4caf11c52cf2b043893|-DLIBSAMPLERATE_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
-fftw|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static
-fftwf|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-float
+fftw|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-threads LDFLAGS="$LDFLAGS -no-undefined"
+fftwf|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-float --enable-threads LDFLAGS="$LDFLAGS -no-undefined"
 taglib|1.13.1|cmake|audio|required|https://github.com/taglib/taglib/releases/download/v1.13.1/taglib-1.13.1.tar.gz|c8da2b10f1bfec2cd7dbfcd33f4a2338db0765d851a50583d410bacf055cfd0b|-DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
 libarchive|3.7.7|cmake|audio|required|https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.xz|879acd83c3399c7caaee73fe5f7418e06087ab2aaf40af3e99b9e29beb29faee|-DENABLE_TEST=OFF -DENABLE_OPENSSL=OFF -DBUILD_SHARED_LIBS=ON
 curl|8.10.1|cmake|audio|required|https://curl.se/download/curl-8.10.1.tar.xz|73a4b0e99596a09fa5924a4fb7e4b995a85fda0d18a2c02ab9cf134bebce04ee|-DCURL_USE_SCHANNEL=ON -DCURL_DISABLE_LDAP=ON -DUSE_NGHTTP2=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
@@ -121,6 +121,11 @@ curl|8.10.1|cmake|audio|required|https://curl.se/download/curl-8.10.1.tar.xz|73a
 # Not treating warnings as errors for this one library keeps the build honest
 # otherwise (a real error still stops it).
 liblo|0.32|autotools|audio|required|https://github.com/radarsat1/liblo/releases/download/0.32/liblo-0.32.tar.gz|5df05f2a0395fc5ac90f6b538b8c82bb21941406fd1a70a765c7336a47d70208|--disable-tests --disable-network-tests --disable-tools --disable-examples CFLAGS="-O2 -mstackrealign -Wno-error"
+# fftw builds its threads library as a DLL only when libtool is told the
+# library has no undefined symbols; without -no-undefined libtool refuses
+# ("can't build x86_64-w64-mingw32 shared library unless -no-undefined").
+# Ardour needs that library: libs/ardour/globals.cc calls
+# fftwf_make_planner_thread_safe().
 # -- plugins: LV2/Vamp/Aubio/resampling --------------------------------
 vamp-plugin-sdk|2.10|custom|plugins|required|https://github.com/vamp-plugins/vamp-plugin-sdk/archive/refs/tags/vamp-plugin-sdk-v2.10.tar.gz|b552bc91817294c7f90ea07d70938642ebf15d5e3bafc81cf7d55efab9995399|
 rubberband|3.3.0|meson|plugins|required|https://github.com/breakfastquay/rubberband/archive/refs/tags/v3.3.0.tar.gz|2bb837fe00932442ca90e185af8a468f7591df0c002b4a9e27a1bced1563ac84|-Dfft=fftw -Dresampler=libsamplerate -Dladspa=disabled -Dvamp=disabled -Dcmdline=disabled -Dtests=disabled -Dlv2=disabled -Djni=disabled

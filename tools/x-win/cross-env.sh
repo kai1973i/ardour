@@ -142,7 +142,14 @@ ARDOUR_CONFIGURE_FLAGS="--keepflags --dist-target=mingw \
 --with-backends=portaudio,dummy \
 --prefix=$WIN_STACK_PREFIX --libdir=$WIN_STACK_PREFIX/lib"
 
+# Ardour calls fftwf_make_planner_thread_safe() from libs/ardour/globals.cc, but
+# its wscripts add -lfftw3f_threads only for non-mingw targets, so the Ardour
+# steps add it themselves.  It must not be part of LDFLAGS here: the stack is
+# built before fftw exists.
+ARDOUR_EXTRA_LIBS="-lfftw3f_threads"
+
 export ARDOUR_CONFIGURE_FLAGS
+export ARDOUR_EXTRA_LIBS
 
 # ---------------------------------------------------------------------------
 # checks

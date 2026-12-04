@@ -192,10 +192,26 @@ jobs:
           key: ardour-stack-v1-${{ runner.os }}-${{ hashFiles('tools/x-win/stack-build.sh', 'tools/x-win/cross-env.sh') }}
 
       - name: build the dependency stack
+        if: steps.stack-cache.outputs.cache-hit != 'true'
         run: |
           . tools/x-win/cross-env.sh
           tools/x-win/stack-build.sh --all --confirm-all
           tools/x-win/stack-build.sh --build $STACK_EXTRA
+
+      # A restored cache is trusted only after it proves it can be used.
+      - name: check the restored stack
+        if: steps.stack-cache.outputs.cache-hit == 'true'
+        run: |
+          . tools/x-win/cross-env.sh
+          for probe in "$WIN_STACK_PREFIX/lib/pkgconfig/glib-2.0.pc" \
+                       "$WIN_STACK_PREFIX/lib/pkgconfig/fftw3f.pc" \
+                       "$WIN_STACK_PREFIX/lib/pkgconfig/aubio.pc" \
+                       "$WIN_STACK_PREFIX/lib/libfftw3f_threads.dll.a" \
+                       "$WIN_STACK_PREFIX/include/exchndl.h" \
+                       "$WIN_STACK_PREFIX/bin/libexchndl.dll"; do
+            test -e "$probe" || { echo "::error::stack cache is missing $probe"; exit 1; }
+          done
+          echo "restored stack looks complete"
 
       - name: save the dependency stack
         if: steps.stack-cache.outputs.cache-hit != 'true'
@@ -221,14 +237,18 @@ jobs:
           done
           ls "$WIN_STACK_PREFIX/lib/pkgconfig" | sort
 
+      # ARDOUR_EXTRA_LIBS: libardour calls fftwf_make_planner_thread_safe() and
+      # wscript only links fftw3f_threads for non-mingw targets.
       - name: configure Ardour for mingw
         run: |
           . tools/x-win/cross-env.sh
+          export LDFLAGS="$LDFLAGS $ARDOUR_EXTRA_LIBS"
           ./waf configure $ARDOUR_CONFIGURE_FLAGS
 
       - name: build Ardour
         run: |
           . tools/x-win/cross-env.sh
+          export LDFLAGS="$LDFLAGS $ARDOUR_EXTRA_LIBS"
           ./waf -j"$CROSS_JOBS"
 
       - name: PE32+ and import evidence
