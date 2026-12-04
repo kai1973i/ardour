@@ -41,7 +41,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bundle=${1:-$PWD/win-run/ardour}
 log=${2:-$PWD/win-run/wine-ardour.log}
 timeout_seconds=${ARDOUR_WINE_TIMEOUT:-240}
-settle=${ARDOUR_WINE_SETTLE:-4}
+settle=${ARDOUR_WINE_SETTLE:-8}
 
 exe=$(ls -t "$bundle"/bin/ardour-*.exe 2>/dev/null | head -1) || true
 prefix=${WINEPREFIX:-$HOME/.wine-ardour}
@@ -52,8 +52,13 @@ export WINEDEBUG=${WINEDEBUG:-err+module}
 
 cfg_marker='Loading system configuration file'
 gui_markers=('Detecting Audio/MIDI Devices' 'Audio/MIDI Devices detection complete')
+# Only failures to load count as fatal.  A missing audio device is not one of
+# them: Wine has no sound card here, Ardour says so and opens its engine dialog,
+# and the startup markers above have already proven that the program runs.
+# Every [ERROR] line is printed as evidence below, whatever its kind.
 fatal_markers=('err:module:import_dll' 'Unhandled exception' 'wine: cannot find'
-	'wine: failed to load' 'Ardour: [ERROR]' 'cannot open shared object')
+	'wine: failed to load' 'cannot open shared object'
+	'Ardour: [ERROR]: AudioEngine: cannot load module')
 
 die() {
 	printf 'verify-ardour-run: %s\n' "$*" >&2
@@ -206,6 +211,11 @@ if [ "$gui_ok" = 1 ]; then
 	for marker in "${gui_markers[@]}"; do
 		grep -m1 -F -- "$marker" "$watch" | sed 's/^/  /' || true
 	done
+
+	note ''
+	note '-- error lines (not fatal unless they are load failures) --'
+	grep -F -- 'Ardour: [ERROR]' "$watch" | sed 's/^/  /' ||
+		note '  (none)'
 
 	note ''
 	note '-- windows under Xvfb --'

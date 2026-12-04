@@ -13,7 +13,9 @@
 # windows_search_path() is <root>/share/ardour9
 # (libs/ardour/filesystem_paths.cc).  So the tree is
 #
-#   bin/            the GUI executable and every shared library it imports
+#   bin/            the GUI executable, every shared library it imports and
+#                   every import of the plugins in lib/ardour9 (the loader
+#                   resolves those from the executable's directory)
 #   lib/ardour9/    backends, surfaces, panners, vamp plugins, suil modules, LV2
 #   share/ardour9/  data files, themes, icons and system_config
 #
@@ -84,21 +86,35 @@ find_dll() {
 	return 1
 }
 
-# bundle_dlls DIR - complete DIR with every non-system import, in rounds: a
-# copied DLL brings its own imports.
+# bundle_dlls INTO SCAN... - complete INTO with every non-system import of the
+# PE files below SCAN (directories are searched, so the plugin directories in
+# lib/ardour9 are included), in rounds: a copied DLL brings its own imports.
+# Everything lands in INTO, because that is where the Windows loader looks for
+# the dependencies of a module it was told to load by path - the portaudio
+# backend in lib/ardour9/backends needs libportaudio.dll from bin/, and a walk
+# that only looked at bin/ never noticed it.
 bundle_dlls() {
-	local dir=$1 round=0 added pe dll path unresolved=0
+	local into=$1 round=0 added pe dll path unresolved=0
+	local -a pes
+	local root f
+	shift
 
 	while [ "$round" -lt 20 ]; do
 		added=0
-		for pe in "$dir"/*.exe "$dir"/*.dll; do
-			[ -f "$pe" ] || continue
+		pes=()
+		for root in "$@"; do
+			[ -d "$root" ] || continue
+			while IFS= read -r f; do
+				pes+=("$f")
+			done < <(find "$root" -type f \( -name '*.exe' -o -name '*.dll' \))
+		done
+		for pe in "${pes[@]}"; do
 			while IFS= read -r dll; do
-				if [ -f "$dir/$dll" ]; then
+				if [ -f "$into/$dll" ]; then
 					continue
 				fi
 				if path=$(find_dll "$dll"); then
-					cp -f "$path" "$dir/$dll"
+					cp -f "$path" "$into/$dll"
 					printf 'import: %s <- %s\n' "$dll" "$(basename "$pe")"
 					added=1
 					continue
@@ -170,7 +186,8 @@ if [ -d "$WIN_STACK_PREFIX/share/locale" ]; then
 fi
 
 printf '\n-- imports resolved into bin/ --\n'
-bundle_dlls "$dest/bin" || die "the bundle has imports that nothing provides"
+bundle_dlls "$dest/bin" "$dest/bin" "$dest/lib" ||
+	die "the bundle has imports that nothing provides"
 
 # Import libraries and libtool archives are build leftovers, not runtime files.
 find "$dest" \( -name '*.dll.a' -o -name '*.la' \) -delete
