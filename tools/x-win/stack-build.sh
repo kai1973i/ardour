@@ -422,7 +422,9 @@ build_vamp_sdk() {
 
 	[ -f "$mk" ] || cross_die "vamp-plugin-sdk: $mk missing in $(pwd)"
 
-	make -f "$mk" -j"$CROSS_JOBS" TOOLPREFIX="$CROSS_TRIPLET-"
+	# Only the SDK libraries: the default target also builds the simple host and
+	# runs the test suite, which would try to execute a Windows binary here.
+	make -f "$mk" -j"$CROSS_JOBS" TOOLPREFIX="$CROSS_TRIPLET-" sdk
 
 	install -d "$WIN_STACK_PREFIX/include" \
 	           "$WIN_STACK_PREFIX/lib/pkgconfig" \
