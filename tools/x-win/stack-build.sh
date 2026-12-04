@@ -121,7 +121,7 @@ rubberband|3.3.0|meson|plugins|required|https://github.com/breakfastquay/rubberb
 serd|0.32.2|meson|plugins|required|https://download.drobilla.net/serd-0.32.2.tar.xz|df7dc2c96f2ba1decfd756e458e061ded7d8158d255554e7693483ac0963c56b|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
 sord|0.16.16|meson|plugins|required|https://download.drobilla.net/sord-0.16.16.tar.xz|257f876d756143da02ee84c9260af93559d6249dd87f317e70ab5fffcc975fd0|-Dtests=disabled -Dtools=disabled -Ddocs=disabled
 sratom|0.6.16|meson|plugins|required|https://download.drobilla.net/sratom-0.6.16.tar.xz|71c157991183e53d0555393bb4271c75c9b5f5dab74a5ef22f208bb22de322c4|-Dtests=disabled -Ddocs=disabled
-lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz|912f9d025a6b5d96244d8dc51e75dbfc6793e39876b53c196dba1662308db7f0|-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Ddocs=disabled
+lilv|0.26.0|meson|plugins|required|https://download.drobilla.net/lilv-0.26.0.tar.xz|912f9d025a6b5d96244d8dc51e75dbfc6793e39876b53c196dba1662308db7f0|-Dtests=disabled -Dtools=disabled -Dbindings_py=disabled -Dbindings_cpp=disabled -Ddocs=disabled -Dhtml=disabled -Dsinglehtml=disabled
 lv2|1.18.10|meson|plugins|required|https://github.com/lv2/lv2/archive/refs/tags/v1.18.10.tar.gz|250a9a213551795f7f11ea44ae1013a1a9ee2dbb910dc2616a954797bd0e272f|-Dplugins=disabled -Dtests=disabled -Ddocs=disabled
 portaudio|v190700_20210406|cmake|plugins|required|https://files.portaudio.com/archives/pa_stable_v190700_20210406.tgz|47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def|-DPA_BUILD_SHARED=ON -DPA_BUILD_STATIC=OFF -DPA_USE_WASAPI=ON -DPA_USE_DS=OFF -DPA_USE_WDMKS=OFF -DPA_USE_JACK=OFF -DPA_USE_ASIO=OFF
 # -- optional: only when named explicitly ------------------------------
@@ -493,17 +493,35 @@ build_row() {
 		cross_die "building $name $version failed"
 	fi
 
-	post_install "$name"
+	post_install "$name" "$dir"
 }
 
 # Fix up what an upstream install step gets wrong for our stack. Kept per
 # library so the table stays a plain data table.
 post_install() {
-	case $1 in
+	local name=$1 dir=${2:-} f
+
+	case $name in
 		zlib)
 			# zlib's own zlib.pc.cmakein asks for -lz while the MinGW build
 			# installs libzlib.dll.a; MSYS2 ships both names for this reason.
 			ln -sf libzlib.dll.a "$WIN_STACK_PREFIX/lib/libz.dll.a"
+			;;
+		drmingw)
+			# drmingw installs its DLLs as LIBRARY artifacts, which CMake
+			# ignores on Windows (they are RUNTIME there), so nothing but the
+			# header lands in the prefix. Ardour links -lexchndl -lmgwhelp,
+			# so both DLLs and both import libraries are copied by hand.
+			for f in "$dir/_crossbuild/src/exchndl/exchndl.dll" \
+				"$dir/_crossbuild/src/mgwhelp/mgwhelp.dll"; do
+				[ -f "$f" ] || cross_die "drmingw did not build $(basename "$f")"
+				cp -a "$f" "$WIN_STACK_PREFIX/bin/"
+			done
+			for f in "$dir/_crossbuild/src/exchndl/libexchndl.dll.a" \
+				"$dir/_crossbuild/src/mgwhelp/libmgwhelp.dll.a"; do
+				[ -f "$f" ] || cross_die "drmingw did not build $(basename "$f")"
+				cp -a "$f" "$WIN_STACK_PREFIX/lib/"
+			done
 			;;
 	esac
 }

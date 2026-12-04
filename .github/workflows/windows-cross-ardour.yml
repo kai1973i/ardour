@@ -37,6 +37,12 @@ on:
   # feature branch.
   workflow_dispatch:
 
+# A newer push supersedes an older run; without this a fix would wait behind the
+# two-hour build it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
