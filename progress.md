@@ -23,6 +23,47 @@ die Status-Tabelle jeweils aktualisieren. Details und Begründungen stehen in
 
 ## Verlauf
 
+### 2026-12-04 — Artefakt ist der lauffähige Baum, fehlende Theme-Engine behoben
+
+**Erledigt** — `tools/x-win/bundle-ardour-for-wine.sh` legt jetzt
+`lib/gtk-2.0/engines/libclearlooks.dll` ab; das ist der Pfad, den die mitgebaute
+GTK aus `<root>/lib/gtk-2.0/engines` ableitet (`_gtk_get_libdir ()` in
+`libs/tk/ytk/gtkmain.c` nimmt das Verzeichnis der ytk-DLL, hier `bin/`, und hängt
+`lib` an), und Ardours rc-Dateien verlangen `clearlooks`. Der Job strippt den
+Baum danach (`--strip-all`, nur Sections/Symboltabelle) und lädt `win-run/ardour/**`
+mit hoch, also `bin/`, `lib/ardour9/`, `lib/gtk-2.0/` und `share/ardour9/`. Das
+Gate wertet `Unable to locate theme engine` jetzt als Ladefehler.
+
+**Befunde** — Bis `0337707037` enthielt das Artefakt nur
+`build/gtk2_ardour/ardour-*.exe` und Logs. Wer diese Datei startet, bekommt
+fehlende Bibliotheken: die eigenen DLLs, die Stack-DLLs, `lib/ardour9` und
+`share/ardour9` waren nie im Download. Der Theme-Engine-Hinweis aus Lauf
+`47378507524` war dieselbe Fehlerklasse (Modul nicht gefunden), nur ohne
+Startabbruch. Debug-Builds sind 1,6 G groß, davon ist die Exe der größte Teil;
+deshalb wird vor dem Gate gestrippt, damit das Artefakt derselbe Baum ist, den
+das Gate gestartet hat.
+
+**Grüner Lauf** —
+[47399682646](https://github.com/kai1973i/ardour/actions/runs/47399682646), Commit
+`48c1828607`: Job 34:20 min (Stack-Cache-Hit 6 s, configure 2 s, Build 29:36
+min/1776 s, install 6 s, Bundle 9 s, Strip 2 s: 1,6 G → 156 M, Wine-Setup 7 s,
+Gate 133 s, Upload 17 s). Layout: 74 Dateien in `bin/`, 47 in `lib/ardour9/`,
+1 Theme-Engine, 1226 in `share/ardour9/`. Banner
+`Ardour9.10.179 (built using 9.10-179-g48c1828607 and GCC version 13-posix)`,
+`--version` Exit 0, `system_config` aus dem Bundle geladen, Device-Erkennung nach
+55 ms, keine `[ERROR]`-Zeilen, kein Theme-Engine-Hinweis mehr. Artefakt
+`ardour-cross-build`: 212.914.187 Bytes (203 MiB), 1348 Dateien, darunter der
+komplette Baum.
+
+**Offen** — Session-Erzeugung, Audiofluss und UI-Bedienung bleiben ungeprüft,
+der Prozess wird nach den Markern beendet. Ein Start auf echtem Windows ist
+nicht Teil der CI; das Gate läuft unter Wine.
+
+**Nachweise** — Job-Log des Laufs 47399682646 (Schritte „bundle Ardour for the
+Wine run", „strip the bundle to its runtime files", „run the built Ardour under
+Wine (gate)"), Artefakt-ID 15878613247; `WINDOWS-CROSSBUILD.md`, Abschnitt
+„B5: the built program runs".
+
 ### 2026-12-03 — CI läuft grün auf GitHub (Lauf 47219279502, workflow_dispatch)
 
 **Belegt:** [Lauf 47219279502](https://github.com/kai1973i/ardour/actions/runs/47219279502)

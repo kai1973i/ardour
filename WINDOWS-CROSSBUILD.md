@@ -291,16 +291,17 @@ started by hand with the manual trigger.
 
 | | |
 |---|---|
-| Run | [47378507524](https://github.com/kai1973i/ardour/actions/runs/47378507524) on `kai1973i/ardour`, commit `db36ed0d33`, event `push` |
-| `script checks` | success, 19 s |
-| `cross build Ardour` | success, 51:18 min total (a slower runner; the first green run, [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087), took 45:30) |
-| — stack | cache hit, 5 s restore, 0 s build; the restore probe passes |
-| — `configure` | 3 s, `'configure' finished successfully` |
-| — `./waf -j` | 47:15 min (2835 s), 1797 tasks, `'build' finished successfully` |
-| — `install` | 8 s, `'install' finished successfully` |
-| — bundle | 7 s, 71 DLLs in `bin/`, 46 files in `lib/ardour9`, 1226 files in `share/ardour9` |
-| — Wine | 9 s setup, **133 s gate, PASS** |
-| Artifact | `ardour-cross-build`, 152 MB: `imports.txt`, `ardour-9.10.176.exe`, `win-run/bundle-layout.txt`, `win-run/wine-ardour.log`, `win-log/*` |
+| Run | [47399682646](https://github.com/kai1973i/ardour/actions/runs/47399682646) on `kai1973i/ardour`, commit `48c1828607`, event `push` |
+| `script checks` | success, 20 s |
+| `cross build Ardour` | success, 34:20 min total (the same steps took 33:55 in [47393317854](https://github.com/kai1973i/ardour/actions/runs/47393317854), and 51:18 on the slower runner of [47378507524](https://github.com/kai1973i/ardour/actions/runs/47378507524); the first green run, [47326634087](https://github.com/kai1973i/ardour/actions/runs/47326634087), took 45:30) |
+| — stack | cache hit, 6 s restore, 0 s build; the restore probe passes |
+| — `configure` | 2 s, `'configure' finished successfully` |
+| — `./waf -j` | 29:36 min (1776 s), `'build' finished successfully` |
+| — `install` | 6 s, `'install' finished successfully` |
+| — bundle | 9 s: 74 files in `bin/`, 47 in `lib/ardour9`, 1 theme engine in `lib/gtk-2.0/engines`, 1226 in `share/ardour9` |
+| — strip | 2 s, bundle 1.6 G → 156 M |
+| — Wine | 7 s setup, **133 s gate, PASS** |
+| Artifact | `ardour-cross-build`, 203 MiB (212,914,187 bytes), 1348 files: the complete runnable tree `win-run/ardour/{bin,lib,share}`, plus `imports.txt`, `win-run/bundle-layout.txt`, `win-run/wine-ardour.log`, `win-log/*` |
 
 Evidence from that run (`AGENTS.md` B11):
 
@@ -335,15 +336,22 @@ it has no `continue-on-error` and a failure there turns the job red.
 **What the step does**
 
 1. `tools/x-win/bundle-ardour-for-wine.sh` assembles the tree Ardour expects on
-   Windows — `bin/`, `lib/ardour9/`, `share/ardour9/` (`libs/ardour/filesystem_paths.cc`
-   derives all three from the directory of the executable). Every non-system
-   import of every PE file in `bin/` *and* `lib/` is resolved by walking the
-   import tables, and an import that nothing provides fails the step instead of
-   producing a bundle that cannot load.
-2. `Wine 10.0` (portable Kron4ek build, same as the demo workflow) plus Xvfb
+   Windows — `bin/`, `lib/ardour9/`, `lib/gtk-2.0/`, `share/ardour9/`
+   (`libs/ardour/filesystem_paths.cc` derives the first, second and fourth from
+   the directory of the executable). Every non-system import of every PE file in
+   `bin/` *and* `lib/` is resolved by walking the import tables, and an import
+   that nothing provides fails the step instead of producing a bundle that cannot
+   load. `lib/gtk-2.0/engines/libclearlooks.dll` is the theme engine Ardour's own
+   rc files name; the in-tree GTK derives that directory from the ytk DLL
+   (`_gtk_get_libdir ()` in `libs/tk/ytk/gtkmain.c`), which is `bin/` here.
+2. The tree is stripped (`--strip-all`: sections and symbol table, not imports or
+   exports) before anything else touches it, and every later step and the
+   artifact use that stripped tree: a debug build is 1.6 GB, of which the
+   executable alone is most of the debug information.
+3. `Wine 10.0` (portable Kron4ek build, same as the demo workflow) plus Xvfb
    (`1280x1024x24`) and the X libraries it needs; the prefix is
    `$HOME/.wine-ardour`, `WINEDEBUG=err+module`.
-3. `tools/x-win/verify-ardour-run.sh` demands two things and nothing weaker:
+4. `tools/x-win/verify-ardour-run.sh` demands two things and nothing weaker:
    * `ardour-*.exe --version` **exits 0** and prints its banner;
    * `ardour-*.exe --no-splash` is started and the *process stays alive* while
      it reports `Loading system configuration file <bundle>/share/ardour9/system_config`
@@ -354,19 +362,19 @@ it has no `continue-on-error` and a failure there turns the job red.
    probe through `cmd.exe` redirection before it decides anything; it never
    passes on an empty log.
 
-**Output of the green run** (`db36ed0d33`, step "run the built Ardour under Wine (gate)"):
+**Output of the green run** (`48c1828607`, step "run the built Ardour under Wine (gate)"):
 ```text
-verify-ardour-run: executable win-run/ardour/bin/ardour-9.10.176.exe
+verify-ardour-run: executable win-run/ardour/bin/ardour-9.10.179.exe
 verify-ardour-run: wine wine-10.0
 verify-ardour-run: --version exit status 0
 
 -- version banner --
-  Ardour9.10.176 (built using 9.10-176-gdb36ed0d33 and GCC version 13-posix)
+  Ardour9.10.179 (built using 9.10-179-g48c1828607 and GCC version 13-posix)
 
 -- startup markers --
   Ardour: [INFO]: Loading system configuration file Z:\home\runner\work\ardour\ardour\win-run\ardour\share\ardour9\system_config
   Ardour: [INFO]: Detecting Audio/MIDI Devices
-  Ardour: [INFO]: Audio/MIDI Devices detection complete. Elapsed time: 83 ms
+  Ardour: [INFO]: Audio/MIDI Devices detection complete. Elapsed time: 55 ms
 
 -- error lines (not fatal unless they are load failures) --
   (none)
@@ -383,12 +391,22 @@ PASS: the built Ardour starts under Wine
 The same text is in the artifact (`win-run/wine-ardour.log`), together with the
 bundle layout and the full Wine output.
 
+**What the artifact gives you** — it is the runnable tree, not a single
+program: unpack it and run `win-run/ardour/bin/ardour-<version>.exe` on Windows.
+Every DLL the loader asks for, `lib/ardour9` with the backends, surfaces, LV2
+and vamp plugins, and `share/ardour9` with themes, icons and the system
+configuration sit beside it. Until `0337707037` the artifact carried only
+`build/gtk2_ardour/ardour-*.exe`; starting that file reports missing libraries,
+because none of the program's own DLLs and none of the data were in the
+download.
+
 **What only the run could find** — both were silent at link time:
 
 | What the gate reported | Cause and fix |
 |---|---|
 | `unresolved import ogg.dll` of `libFLAC.dll`, `libsndfile.dll`, `libvorbis-0.dll` | libogg's cmake target is `ogg`, but mingw's platform module forces the `lib` prefix onto the file: the stack shipped `libogg.dll` while every import library asks for `ogg.dll`. `post_install` in `stack-build.sh` now installs that name as well. |
 | `err:module:import_dll Library libportaudio.dll … not found` for `lib/ardour9/backends/portaudio_callback_backend.dll` | the bundler only walked the imports of `bin/`; the plugin's own dependency never entered the bundle. The walk now covers `lib/` too and resolves into `bin/`, where the loader looks. |
+| `Gtk-WARNING … Unable to locate theme engine in module_path: "clearlooks"` | the bundle had no `lib/gtk-2.0/engines`. The in-tree GTK resolves engines below `<root>/lib/gtk-2.0/engines`, Ardour's rc files name `clearlooks`, and `tools/x-win/package.sh` ships the same engine. It is in the bundle now, and the gate treats the warning as a load failure. |
 
 **What this proves, and what it does not**
 
@@ -402,10 +420,12 @@ bundle layout and the full Wine output.
   process instead of leaving a session window open. The window list under Xvfb
   was empty at that moment (the check waits 8 s after the markers), so no
   screenshot is claimed; the evidence is the program's own two startup markers.
-* Known cosmetic gap: GTK cannot find the `clearlooks` theme engine
-  (`Gtk-WARNING … Unable to locate theme engine in module_path`) because the
-  bundle does not carry `lib/gtk-2.0/engines`; the UI falls back to a default
-  theme. It does not stop startup.
+* The `clearlooks` engine that a report of "missing libraries at startup" can
+  be about is part of the bundle, and the gate fails on
+  `Unable to locate theme engine` instead of tolerating a fallback theme.
+* Still not proved: a start on real Windows. The gate runs Wine; a Windows host
+  with its own driver stack is a different environment, and nothing here
+  exercises it.
 
 ### What the Ardour build needed beyond the demo stack
 
@@ -446,6 +466,7 @@ Recorded as required by `AGENTS.md` B6/B11:
 | 11 | the job runs the built binary under Wine instead of only inspecting it | `AGENTS.md` B5 asks for the program, and the import-only check could not see the `ogg.dll` and `libportaudio.dll` gaps | the job fails if the program does not start |
 | 12 | the Wine bundle is a reduced tree: `bin/`, `lib/ardour9/`, `share/ardour9/`, no NSIS, no video tools, no bundled media | `tools/x-win/package.sh` needs network resources and makensis, neither of which belongs in a build gate | the run proves the program, not the installer |
 | 13 | the run has no audio device (Wine has none under Xvfb) | nothing to configure in a container | Ardour reports "Detecting Audio/MIDI Devices" and no engine starts; the gate does not depend on one |
+| 14 | the bundle is stripped (`--strip-all`) before the gate runs and before it is uploaded | a debug build is 1.6 GB and the artifact must be a download somebody can use | the artifact is 156 MB, is exactly the tree the gate started, and imports, exports and behaviour are unchanged |
 
 ## Repository layout (relevant parts)
 
