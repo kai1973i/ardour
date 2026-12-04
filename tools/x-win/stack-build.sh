@@ -111,8 +111,8 @@ flac|1.4.3|cmake|audio|required|https://downloads.xiph.org/releases/flac/flac-1.
 opus|1.4|autotools|audio|required|https://downloads.xiph.org/releases/opus/opus-1.4.tar.gz|c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f|--disable-doc --disable-extra-programs
 libsndfile|1.2.2|cmake|audio|required|https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz|3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e|-DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON
 libsamplerate|0.2.2|cmake|audio|required|https://github.com/libsndfile/libsamplerate/releases/download/0.2.2/libsamplerate-0.2.2.tar.xz|3258da280511d24b49d6b08615bbe824d0cacc9842b0e4caf11c52cf2b043893|-DLIBSAMPLERATE_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
-fftw|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-threads LDFLAGS="$LDFLAGS -no-undefined"
-fftwf|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-float --enable-threads LDFLAGS="$LDFLAGS -no-undefined"
+fftw|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-threads CROSS_MAKE_LDFLAGS="-no-undefined"
+fftwf|3.3.10|autotools|audio|required|https://www.fftw.org/fftw-3.3.10.tar.gz|56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467|--disable-fortran --enable-shared --disable-static --enable-float --enable-threads CROSS_MAKE_LDFLAGS="-no-undefined"
 taglib|1.13.1|cmake|audio|required|https://github.com/taglib/taglib/releases/download/v1.13.1/taglib-1.13.1.tar.gz|c8da2b10f1bfec2cd7dbfcd33f4a2338db0765d851a50583d410bacf055cfd0b|-DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
 libarchive|3.7.7|cmake|audio|required|https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.xz|879acd83c3399c7caaee73fe5f7418e06087ab2aaf40af3e99b9e29beb29faee|-DENABLE_TEST=OFF -DENABLE_OPENSSL=OFF -DBUILD_SHARED_LIBS=ON
 curl|8.10.1|cmake|audio|required|https://curl.se/download/curl-8.10.1.tar.xz|73a4b0e99596a09fa5924a4fb7e4b995a85fda0d18a2c02ab9cf134bebce04ee|-DCURL_USE_SCHANNEL=ON -DCURL_DISABLE_LDAP=ON -DUSE_NGHTTP2=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
@@ -397,8 +397,16 @@ build_autotools() {
 		--prefix="$WIN_STACK_PREFIX" \
 		--enable-shared --disable-static \
 		"${EXTRA_ARGS[@]}"
-	make -j"$CROSS_JOBS"
-	make install
+
+	# NAME=value rows can add flags that only the build step may see: libtool's
+	# -no-undefined, for example, is unknown to the compiler tests configure
+	# runs, so passing it in LDFLAGS would break configure itself.
+	local -a make_vars=()
+	if [ -n "${CROSS_MAKE_LDFLAGS:-}" ]; then
+		make_vars+=("LDFLAGS=$LDFLAGS $CROSS_MAKE_LDFLAGS")
+	fi
+	make -j"$CROSS_JOBS" "${make_vars[@]}"
+	make install "${make_vars[@]}"
 }
 
 build_meson() {
