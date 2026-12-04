@@ -429,7 +429,13 @@ build_vamp_sdk() {
 
 	# Only the SDK libraries: the default target also builds the simple host and
 	# runs the test suite, which would try to execute a Windows binary here.
-	make -f "$mk" -j"$CROSS_JOBS" TOOLPREFIX="$CROSS_TRIPLET-" sdk
+	# The Makefile links the DLLs with plain -shared, so it never writes the
+	# import libraries Ardour links against; --out-implib asks the linker for
+	# them.
+	make -f "$mk" -j"$CROSS_JOBS" TOOLPREFIX="$CROSS_TRIPLET-" \
+		SDK_DYNAMIC_LDFLAGS="-shared -Wl,-Bsymbolic -Wl,--out-implib,libvamp-sdk.dll.a" \
+		HOSTSDK_DYNAMIC_LDFLAGS="-shared -Wl,-Bsymbolic -Wl,--out-implib,libvamp-hostsdk.dll.a" \
+		sdk
 
 	install -d "$WIN_STACK_PREFIX/include" \
 	           "$WIN_STACK_PREFIX/lib/pkgconfig" \
