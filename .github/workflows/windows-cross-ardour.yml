@@ -85,6 +85,10 @@ jobs:
     name: cross build Ardour
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    # The last step attaches the finished tree to a release; everything before
+    # it only reads.  Pull requests from forks stay read-only regardless.
+    permissions:
+      contents: write
     steps:
       # wscript's set_version() runs `git describe HEAD`; that needs the
       # history a default (depth 1) checkout does not have, and the tags below
@@ -353,16 +357,58 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1024x24" \
             tools/x-win/verify-ardour-run.sh win-run/ardour win-run/wine-ardour.log
 
+      # The download belongs where a user looks for one, not only in the
+      # Actions tab: the tree the gate just started is packed and attached to a
+      # single stable release, so the link never points at a stale run.  It is
+      # marked prerelease on purpose - a debug cross build is not an Ardour
+      # release, and it must not take the "latest release" badge.
+      - name: publish the runnable tree as a release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          asset=ardour-cross-windows-x86_64.tar.xz
+          XZ_OPT=-T0 tar -cJf "win-run/$asset" -C win-run ardour
+          size=$(du -h "win-run/$asset" | cut -f1)
+          echo "asset: $asset ($size)"
+          {
+            echo "Windows x86_64 cross build of Ardour, built on a Linux runner"
+            echo "without MSYS2. The archive is the tree the Wine gate started."
+            echo
+            echo "* commit: $GITHUB_SHA"
+            echo "* run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "* asset: $asset ($size)"
+            echo "* unpack and run ardour/bin/ardour-<version>.exe; bin, lib/ardour9"
+            echo "  and share/ardour9 belong together"
+            echo "* debug build, no installer, no session or audio test"
+            echo "* details, limits and deviations: WINDOWS-CROSSBUILD.md"
+          } > release-notes.md
+          if gh release view windows-cross-latest >/dev/null 2>&1; then
+            gh release edit windows-cross-latest --prerelease \
+              --notes-file release-notes.md
+          else
+            gh release create windows-cross-latest --prerelease \
+              --title 'Windows cross build (latest)' \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA"
+          fi
+          gh release upload windows-cross-latest "win-run/$asset" --clobber
+          gh release view windows-cross-latest \
+            --json tagName,isPrerelease,assets \
+            --jq '.tagName, .isPrerelease, (.assets[] | "\(.name) \(.size) bytes")'
+
       - name: upload build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ardour-cross-build
           if-no-files-found: warn
+          # Only the runnable tree, never the bare .exe on top of it: that
+          # file is already win-run/ardour/bin/ardour-*.exe, and a second copy
+          # at the archive root is what made a download look like a program.
           path: |
             config.log
             imports.txt
-            build/gtk2_ardour/ardour*.exe
             win-run/ardour/**
             win-run/wine-ardour.log
             win-run/wine-stdout-cmd.log

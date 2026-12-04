@@ -3,3 +3,20 @@ Please see the Ardour website at https://ardour.org/ for all documentation.
 For information on building Ardour:
 
 https://ardour.org/development.html
+
+Windows build (cross-compiled on Linux, no MSYS2)
+-------------------------------------------------
+
+This tree is also built for Windows x86_64 on a Linux runner by GitHub Actions.
+The finished program is started under Wine by the same job, and that tree is
+published as a download:
+
+https://github.com/kai1973i/ardour/releases/tag/windows-cross-latest
+
+The archive is the runnable tree, not a single program: unpack it and keep
+`ardour/bin`, `ardour/lib/ardour9` and `ardour/share/ardour9` together, then run
+`ardour/bin/ardour-<version>.exe` on Windows. It is a debug build without an
+installer; a start on real Windows is not part of the check, the gate runs Wine.
+
+Workflow: `.github/workflows/windows-cross-ardour.yml`.
+Background, build steps, deviations and limits: `WINDOWS-CROSSBUILD.md`.
