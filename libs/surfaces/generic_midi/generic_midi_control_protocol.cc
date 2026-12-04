@@ -32,7 +32,9 @@
 #ifndef WAF_BUILD
 #include <ardourext/misc.h>
 #endif
-#else
+#elif !defined(PLATFORM_WINDOWS)
+/* POSIX regex; mingw has neither the header nor regcomp, and this file uses
+   std::regex (<regex> above), so only non-Windows builds need it. */
 #include <regex.h>
 #endif
 
