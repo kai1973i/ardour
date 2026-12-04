@@ -312,7 +312,8 @@ prepare_git_source() {
 
 	dir=$(src_dir_for "$name")
 	rm -rf "$dir"
-	cp -a "$cached" "$dir"
+	mkdir -p "$dir"
+	cp -a "$cached/." "$dir/"
 	printf '%s' "$dir"
 }
 
